@@ -32,6 +32,10 @@
             <h1 class="h3 mb-1">Kelola Data & Akun</h1>
             <p class="text-muted">Hanya admin yang dapat menambah atau mengubah data pengguna.</p>
             <div id="status" class="alert d-none" role="status"></div>
+            <div class="alert alert-warning">
+                Pencarian login menampilkan nama dan NIP/NIS/username akun kepada publik. Sandi awal 123456 mudah ditebak.
+                <button id="syncLoginDirectory" type="button" class="btn btn-sm btn-outline-warning text-dark ms-2">Sinkronkan akun lama untuk pencarian login</button>
+            </div>
             <ul class="nav nav-tabs mb-3" id="dataTabs">
                 <li class="nav-item"><button class="nav-link active" data-kind="guru">Guru</button></li>
                 <li class="nav-item"><button class="nav-link" data-kind="siswa">Siswa</button></li>
@@ -60,7 +64,8 @@
                         </div>
                         <div class="col-md-6" id="subjectWrap">
                             <label for="subject" class="form-label">Mata pelajaran</label>
-                            <input id="subject" class="form-control">
+                            <input id="subject" class="form-control" placeholder="Contoh: Matematika, Informatika">
+                            <div class="form-text">Pisahkan beberapa mata pelajaran dengan koma.</div>
                         </div>
                         <div class="col-md-6" id="classWrap">
                             <label for="className" class="form-label">Kelas / rombel</label>
@@ -112,7 +117,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
 <script src="firebase-sync.js"></script>
-<script src="portal-auth.js"></script>
+<script src="portal-auth.js?v=login-directory-1"></script>
 <script>
 (async () => {
     const admin = await window.portalAuth.requireAdmin();
@@ -133,6 +138,47 @@
     };
 
     document.getElementById('logout').addEventListener('click', () => window.portalAuth.logout());
+
+    async function updateUserProfile(uid, changes) {
+        const ref = db.collection('portalUsers').doc(uid);
+        const profile = await ref.get();
+        if (!profile.exists) throw new Error('Profil akun tidak ditemukan.');
+        const updated = { ...profile.data(), ...changes };
+        const batch = db.batch();
+        batch.update(ref, changes);
+        batch.set(db.collection('loginDirectory').doc(uid), window.portalAuth.loginDirectoryEntry(updated));
+        await batch.commit();
+    }
+
+    document.getElementById('syncLoginDirectory').addEventListener('click', async event => {
+        const button = event.currentTarget;
+        if (!confirm('Nama dan NIP/NIS/username akun akan dapat dicari oleh publik. Lanjutkan?')) return;
+        button.disabled = true;
+        try {
+            const profiles = await db.collection('portalUsers').get();
+            const entries = [];
+            const invalid = [];
+            profiles.docs.forEach(doc => {
+                if (!['guru', 'siswa', 'ortu'].includes(doc.data().role)) return;
+                try {
+                    entries.push({ uid: doc.id, data: window.portalAuth.loginDirectoryEntry(doc.data()) });
+                } catch (error) {
+                    invalid.push(doc.id);
+                }
+            });
+            for (let start = 0; start < entries.length; start += 400) {
+                const batch = db.batch();
+                entries.slice(start, start + 400).forEach(entry =>
+                    batch.set(db.collection('loginDirectory').doc(entry.uid), entry.data));
+                await batch.commit();
+            }
+            notify(`${entries.length} akun disinkronkan.${invalid.length ? ` ${invalid.length} profil tidak lengkap: ${invalid.join(', ')}.` : ''}`, invalid.length ? 'warning' : 'success');
+        } catch (error) {
+            notify(`Sinkronisasi gagal; sebagian akun mungkin sudah tersimpan: ${error.message}`);
+        } finally {
+            button.disabled = false;
+        }
+    });
 
     function notify(message, type = 'danger') {
         statusBox.className = `alert alert-${type}`;
@@ -545,10 +591,18 @@
                 }).filter(Boolean);
 
                 if (!operations.length) throw new Error('Tidak ada baris dengan kolom NIP/NIS yang valid.');
-                for (let start = 0; start < operations.length; start += 400) {
+                for (let start = 0; start < operations.length; start += 125) {
                     const batch = db.batch();
-                    operations.slice(start, start + 400).forEach(item => {
+                    operations.slice(start, start + 125).forEach(item => {
                         batch.set(db.collection(item.collection).doc(item.id), item.data, { merge: true });
+                        const existing = state.records[kind].find(record =>
+                            String(kind === 'guru' ? record.nip : record.NIS) === item.id);
+                        if (existing?.accountUid) {
+                            const name = kind === 'guru' ? item.data.nama : item.data.Nama;
+                            const profile = { role: kind, name, ...(kind === 'guru' ? { nip: item.id } : { nis: item.id }) };
+                            batch.update(db.collection('portalUsers').doc(existing.accountUid), { name });
+                            batch.set(db.collection('loginDirectory').doc(existing.accountUid), window.portalAuth.loginDirectoryEntry(profile));
+                        }
                     });
                     await batch.commit();
                 }
@@ -597,12 +651,12 @@
                 const previous = state.records.guru.find(item => String(item.nip) === username);
                 if (isEditing && previous?.accountUid) {
                     await db.collection('teachers').doc(username).update(record);
-                    await db.collection('portalUsers').doc(previous.accountUid).update({ name });
+                    await updateUserProfile(previous.accountUid, { name });
                 } else {
                     await db.collection('teachers').doc(username).set(record, { merge: true });
                     const account = await window.portalAuth.findAccount('guru', username)
                         || await window.portalAuth.createAccount({ role: 'guru', username, name, password, nip: username });
-                    await db.collection('portalUsers').doc(account.uid).update({ name });
+                    await updateUserProfile(account.uid, { name });
                     await db.collection('teachers').doc(username).update({ accountUid: account.uid });
                 }
             } else if (state.kind === 'siswa') {
@@ -610,23 +664,23 @@
                 const previous = state.records.siswa.find(item => String(item.NIS) === username);
                 if (isEditing && previous?.accountUid) {
                     await db.collection('students').doc(username).update(record);
-                    await db.collection('portalUsers').doc(previous.accountUid).update({ name });
+                    await updateUserProfile(previous.accountUid, { name });
                 } else {
                     await db.collection('students').doc(username).set(record, { merge: true });
                     const account = await window.portalAuth.findAccount('siswa', username)
                         || await window.portalAuth.createAccount({ role: 'siswa', username, name, password, nis: username });
-                    await db.collection('portalUsers').doc(account.uid).update({ name });
+                    await updateUserProfile(account.uid, { name });
                     await db.collection('students').doc(username).update({ accountUid: account.uid });
                 }
             } else {
                 if (selectedNis.length === 0) throw new Error('Pilih setidaknya satu siswa untuk ditautkan ke akun orang tua.');
                 if (isEditing) {
                     await db.collection('parents').doc(state.editId).update({ name, username, linkedNis: selectedNis });
-                    await db.collection('portalUsers').doc(state.editId).update({ name, username, linkedNis: selectedNis });
+                    await updateUserProfile(state.editId, { name, username, linkedNis: selectedNis });
                 } else {
                     const account = await window.portalAuth.findAccount('ortu', username)
                         || await window.portalAuth.createAccount({ role: 'ortu', username, name, password, linkedNis: selectedNis });
-                    await db.collection('portalUsers').doc(account.uid).update({ name, username, linkedNis: selectedNis });
+                    await updateUserProfile(account.uid, { name, username, linkedNis: selectedNis });
                     await db.collection('parents').doc(account.uid).set({
                         name, username, linkedNis: selectedNis, accountUid: account.uid, createdAt: new Date().toISOString()
                     });
