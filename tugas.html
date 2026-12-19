@@ -38,7 +38,9 @@
                     <form id="formTask" class="row g-3">
                         <div class="col-md-4">
                             <label class="form-label" for="subject">Mata pelajaran</label>
-                            <input id="subject" class="form-control" required>
+                            <select id="subject" class="form-select" required><option value="">Pilih mata pelajaran</option></select>
+                            <input id="adminSubject" class="form-control d-none" placeholder="Masukkan mata pelajaran">
+                            <div class="form-text">Guru memilih mapel yang didaftarkan admin.</div>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label" for="title">Judul</label>
@@ -49,8 +51,9 @@
                             <input id="deadline" type="date" class="form-control" required>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label" for="targetClasses">Kelas sasaran</label>
-                            <input id="targetClasses" class="form-control" placeholder="Contoh: 7A, 7B; kosong = semua kelas">
+                            <label class="form-label">Kelas sasaran</label>
+                            <div id="targetClasses" class="border rounded p-2" style="max-height: 180px; overflow-y: auto"></div>
+                            <div class="form-text">Pilih setidaknya satu rombel yang terdaftar pada data siswa.</div>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label" for="description">Instruksi</label>
@@ -109,6 +112,46 @@
     if (role === 'admin' || role === 'guru') taskPanel.classList.remove('d-none');
     if (role === 'ortu') searchInput.placeholder = 'Cari judul, mapel, atau nama anak';
 
+    async function loadTaskOptions() {
+        const [studentSnapshot, teacherSnapshot] = await Promise.all([
+            db.collection('students').get(),
+            role === 'guru' ? db.collection('teachers').doc(String(session.nip)).get() : Promise.resolve(null)
+        ]);
+        const classes = [...new Set(studentSnapshot.docs.map(doc => String(doc.data().Kelas || '').trim()).filter(Boolean))]
+            .sort((a, b) => a.localeCompare(b, 'id', { numeric: true }));
+        const container = document.getElementById('targetClasses');
+        container.replaceChildren();
+        classes.forEach(name => {
+            const label = document.createElement('label');
+            label.className = 'form-check d-block';
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.className = 'form-check-input';
+            checkbox.value = name;
+            const text = document.createElement('span');
+            text.className = 'form-check-label';
+            text.textContent = name;
+            label.append(checkbox, text);
+            container.append(label);
+        });
+        if (!classes.length) container.textContent = 'Belum ada rombel pada data siswa.';
+
+        const subject = document.getElementById('subject');
+        const adminSubject = document.getElementById('adminSubject');
+        if (role === 'admin') {
+            subject.classList.add('d-none');
+            subject.required = false;
+            adminSubject.classList.remove('d-none');
+            adminSubject.required = true;
+        } else {
+            if (!teacherSnapshot.exists) throw new Error('Data guru tidak ditemukan. Hubungi admin.');
+            const subjects = [...new Set(String(teacherSnapshot.data().mapel || '').split(',').map(value => value.trim()).filter(Boolean))];
+            subject.replaceChildren(new Option('Pilih mata pelajaran', ''));
+            subjects.forEach(name => subject.append(new Option(name, name)));
+            if (!subjects.length) throw new Error('Mata pelajaran guru belum diisi. Hubungi admin.');
+        }
+    }
+
     function showStatus(message, type = 'danger') {
         statusBox.className = `alert alert-${type}`;
         statusBox.innerText = message;
@@ -123,7 +166,7 @@
 
     function isInScope(task, student) {
         const target = Array.isArray(task.targetClasses) ? task.targetClasses : [];
-        return target.length === 0 || target.includes('Semua Rombel') || target.includes(String(student.Kelas || ''));
+        return target.length === 0 || target.includes('Semua Rombel') || target.includes(String(student.Kelas || '').trim());
     }
 
     function matchesSearch(task, studentName = '') {
@@ -353,28 +396,32 @@
     document.getElementById('formTask').addEventListener('submit', async event => {
         event.preventDefault();
         const button = event.currentTarget.querySelector('button[type="submit"]');
-        const targetClasses = document.getElementById('targetClasses').value
-            .split(',')
-            .map(value => value.trim())
-            .filter(Boolean);
+        const targetClasses = [...document.querySelectorAll('#targetClasses input:checked')].map(input => input.value);
+        if (!targetClasses.length) {
+            showStatus('Pilih setidaknya satu kelas sasaran.');
+            return;
+        }
         const task = {
-            subject: document.getElementById('subject').value.trim(),
+            subject: document.getElementById(role === 'admin' ? 'adminSubject' : 'subject').value.trim(),
             title: document.getElementById('title').value.trim(),
             deadline: document.getElementById('deadline').value,
-            targetClasses: targetClasses.length ? targetClasses : ['Semua Rombel'],
+            targetClasses,
             description: document.getElementById('description').value.trim(),
             teacherNip: String(session.nip || ''),
             teacherName: session.name || 'Admin',
             createdAt: new Date().toISOString()
         };
+        if (!task.subject) {
+            showStatus('Mata pelajaran wajib diisi.');
+            return;
+        }
         button.disabled = true;
         try {
             const studentSnapshot = await db.collection('students').get();
             task.targetNis = studentSnapshot.docs
-                .filter(doc => task.targetClasses.includes('Semua Rombel')
-                    || task.targetClasses.includes(String(doc.data().Kelas || ''))
-                )
+                .filter(doc => task.targetClasses.includes(String(doc.data().Kelas || '').trim()))
                 .map(doc => doc.id);
+            if (!task.targetNis.length) throw new Error('Tidak ada siswa pada kelas yang dipilih. Perbarui data rombel.');
             await db.collection('assignments').add(task);
             event.currentTarget.reset();
             await loadData();
@@ -386,6 +433,14 @@
         }
     });
 
+    if (role === 'admin' || role === 'guru') {
+        try {
+            await loadTaskOptions();
+        } catch (error) {
+            document.querySelector('#formTask button[type="submit"]').disabled = true;
+            showStatus(`Pilihan tugas gagal dimuat: ${error.message}`);
+        }
+    }
     try {
         await loadData();
     } catch (error) {
