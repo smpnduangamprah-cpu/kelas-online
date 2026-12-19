@@ -40,7 +40,8 @@
 
             <section id="importPanel" class="card border-0 shadow-sm mb-4">
                 <div class="card-body d-flex flex-wrap align-items-center gap-2">
-                    <div class="me-auto"><strong>Import Excel/CSV</strong><div class="small text-muted">Data diimpor tanpa akun; gunakan tombol “Buat akun” untuk membuat akun dan sandi unik per pengguna.</div></div>
+                    <div class="me-auto"><strong>Import Excel/CSV</strong><div id="importHint" class="small text-muted">Data guru diimpor tanpa akun; gunakan tombol “Buat akun” di tabel.</div><div class="small text-muted">Hapus baris contoh. Format kolom NIP dan NIS sebagai teks agar angka nol di depan tidak hilang.</div></div>
+                    <button id="downloadTemplate" type="button" class="btn btn-outline-primary">Unduh template Excel</button>
                     <input id="uploadFile" type="file" class="form-control" accept=".xlsx,.xls,.csv" style="max-width: 320px">
                 </div>
             </section>
@@ -73,8 +74,8 @@
                         </div>
                         <div class="col-md-6" id="passwordWrap">
                             <label for="temporaryPassword" class="form-label">Sandi sementara</label>
-                            <input id="temporaryPassword" type="password" class="form-control" minlength="6" autocomplete="new-password">
-                            <div class="form-text">Wajib untuk akun baru. Tidak disimpan di database; pengguna harus menggantinya saat login pertama.</div>
+                            <input id="temporaryPassword" type="password" class="form-control" minlength="6" autocomplete="new-password" value="123456">
+                            <div class="form-text">Sandi awal 123456 mudah ditebak. Sebaiknya ganti dengan sandi unik; pengguna diminta menggantinya saat login pertama.</div>
                         </div>
                         <div class="col-12 d-flex gap-2">
                             <button id="saveRecord" type="submit" class="btn btn-primary">Simpan data & buat akun</button>
@@ -109,6 +110,7 @@
     const admin = await window.portalAuth.requireAdmin();
     if (!admin) return;
     const { db } = window.portalAuth;
+    const defaultPassword = '123456';
     const state = { kind: 'guru', editId: null, records: { guru: [], siswa: [], ortu: [] }, students: [], selectedNis: new Set() };
     const form = document.getElementById('recordForm');
     const statusBox = document.getElementById('status');
@@ -143,7 +145,9 @@
         document.getElementById('formTitle').innerText = `Tambah data ${kind === 'ortu' ? 'orang tua' : kind} dan akun`;
         document.getElementById('tableTitle').innerText = `Daftar ${kind === 'ortu' ? 'Orang Tua' : kind === 'guru' ? 'Guru' : 'Siswa'}`;
         document.getElementById('saveRecord').innerText = 'Simpan data & buat akun';
-        document.getElementById('importPanel').classList.toggle('d-none', kind === 'ortu');
+        document.getElementById('importHint').innerText = kind === 'ortu'
+            ? 'Impor orang tua sekaligus membuat akun dengan sandi awal 123456. Impor siswa terlebih dahulu; pisahkan beberapa NIS dengan titik koma (;).'
+            : `Data ${kind} diimpor tanpa akun; gunakan tombol “Buat akun” di tabel.`;
         search.placeholder = kind === 'guru'
             ? 'Cari nama, NIP, mapel, atau kelas'
             : kind === 'siswa' ? 'Cari nama, NIS, atau kelas' : 'Cari nama atau username orang tua';
@@ -278,17 +282,103 @@
     document.getElementById('cancelEdit').addEventListener('click', resetForm);
     search.addEventListener('input', renderTable);
     document.getElementById('searchChildren').addEventListener('input', () => fillChildOptions());
+    document.getElementById('downloadTemplate').addEventListener('click', () => {
+        try {
+            const templates = {
+                guru: [['NIP', 'Nama', 'Mapel', 'Kelas'], ['001234', 'Contoh Guru', 'Matematika', '7A']],
+                siswa: [['NIS', 'Nama', 'Kelas'], ['001234', 'Contoh Siswa', '7A']],
+                ortu: [['Username', 'Nama', 'NIS'], ['ortu.contoh', 'Contoh Orang Tua', '001234;001235']]
+            };
+            const sheet = XLSX.utils.aoa_to_sheet(templates[state.kind]);
+            sheet['!cols'] = templates[state.kind][0].map(() => ({ wch: 24 }));
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, sheet, 'Data');
+            XLSX.writeFile(workbook, `template-${state.kind}.xlsx`);
+        } catch (error) {
+            notify(`Template gagal diunduh: ${error.message}`);
+        }
+    });
+
+    async function importParents(rows) {
+        const [studentSnapshot, userSnapshot, parentSnapshot] = await Promise.all([
+            db.collection('students').get(),
+            db.collection('portalUsers').where('role', '==', 'ortu').get(),
+            db.collection('parents').get()
+        ]);
+        const studentIds = new Set(studentSnapshot.docs.map(doc => doc.id));
+        const existing = new Set([
+            ...userSnapshot.docs.map(doc => String(doc.data().username || '').toLowerCase()),
+            ...parentSnapshot.docs.map(doc => String(doc.data().username || '').toLowerCase())
+        ]);
+        const usernames = new Set();
+        const records = rows.map((row, index) => {
+            const line = index + 2;
+            const username = String(row.Username ?? row.username ?? '').trim().toLowerCase();
+            const name = String(row.Nama ?? row.nama ?? '').trim();
+            const linkedNis = [...new Set(String(row.NIS ?? row.nis ?? '').split(';').map(value => value.trim()).filter(Boolean))];
+            if (!username || !name || !linkedNis.length) {
+                throw new Error(`Baris ${line}: Username, Nama, dan NIS wajib diisi.`);
+            }
+            try {
+                window.portalAuth.emailForUsername('ortu', username);
+            } catch (error) {
+                throw new Error(`Baris ${line}: ${error.message}`);
+            }
+            if (usernames.has(username) || existing.has(username)) {
+                throw new Error(`Baris ${line}: username ${username} sudah ada atau berulang. Tidak ada data yang diimpor.`);
+            }
+            const missing = linkedNis.filter(nis => !studentIds.has(nis));
+            if (missing.length) {
+                throw new Error(`Baris ${line}: NIS ${missing.join(', ')} tidak ditemukan. Impor data siswa terlebih dahulu.`);
+            }
+            usernames.add(username);
+            return { username, name, linkedNis, line };
+        });
+        if (!records.length) throw new Error('Tidak ada data orang tua untuk diimpor.');
+
+        let completed = 0;
+        for (const record of records) {
+            let account;
+            try {
+                account = await window.portalAuth.createAccount({
+                    role: 'ortu', username: record.username, name: record.name,
+                    password: defaultPassword, linkedNis: record.linkedNis
+                });
+                await db.collection('parents').doc(account.uid).set({
+                    name: record.name, username: record.username, linkedNis: record.linkedNis,
+                    accountUid: account.uid, createdAt: new Date().toISOString()
+                });
+                completed++;
+            } catch (error) {
+                const recovery = account
+                    ? ' Akun sudah dibuat tetapi data orang tua gagal disimpan; jangan ulangi baris ini sebelum pengelola memeriksanya.'
+                    : '';
+                throw new Error(`${completed} orang tua berhasil diimpor. Baris ${record.line} (${record.username}) gagal: ${error.message}.${recovery} Baris berikutnya belum diproses.`);
+            }
+        }
+        return completed;
+    }
+
     document.getElementById('uploadFile').addEventListener('change', event => {
         const file = event.target.files[0];
         if (!file) return;
+        const kind = state.kind;
+        event.target.disabled = true;
+        document.querySelectorAll('#dataTabs button').forEach(button => button.disabled = true);
         const reader = new FileReader();
         reader.onload = async loadEvent => {
             try {
                 const workbook = XLSX.read(new Uint8Array(loadEvent.target.result), { type: 'array' });
                 const sheet = workbook.Sheets[workbook.SheetNames[0]];
                 const rows = XLSX.utils.sheet_to_json(sheet);
+                if (kind === 'ortu') {
+                    const count = await importParents(rows);
+                    await reloadData();
+                    notify(`${count} orang tua dan akun berhasil diimpor. Sandi awal: 123456.`, 'success');
+                    return;
+                }
                 const operations = rows.map(row => {
-                    if (state.kind === 'guru') {
+                    if (kind === 'guru') {
                         const nip = String(row.NIP ?? row.nip ?? '').trim();
                         return nip ? {
                             collection: 'teachers',
@@ -327,7 +417,15 @@
                 notify(`Import gagal: ${error.message}`);
             } finally {
                 event.target.value = '';
+                event.target.disabled = false;
+                document.querySelectorAll('#dataTabs button').forEach(button => button.disabled = false);
             }
+        };
+        reader.onerror = () => {
+            notify('File gagal dibaca. Coba pilih kembali file Excel/CSV.');
+            event.target.value = '';
+            event.target.disabled = false;
+            document.querySelectorAll('#dataTabs button').forEach(button => button.disabled = false);
         };
         reader.readAsArrayBuffer(file);
     });
