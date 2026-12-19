@@ -6,243 +6,115 @@
     <title>Login - Portal SMPN 2 Ngamprah</title>
     <link rel="icon" type="image/png" href="icon.png">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css" rel="stylesheet">
     <style>
         body {
-            background: linear-gradient(135deg, #0d47a1 0%, #1976d2 100%);
             min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
+            display: grid;
+            place-items: center;
+            background: linear-gradient(135deg, #0d47a1, #1976d2);
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
         }
-        .login-card {
-            border: none;
-            border-radius: 16px;
-            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
-            max-width: 420px;
-            width: 100%;
-        }
-        .logo-login {
-            width: 72px;
-            height: 72px;
-            object-fit: contain;
-        }
+        .login-card { max-width: 430px; border: 0; border-radius: 16px; }
+        .logo-login { width: 72px; height: 72px; object-fit: contain; }
     </style>
 </head>
 <body>
-
-<div class="container p-3">
-    <div class="card login-card mx-auto bg-white p-4">
+<main class="container p-3">
+    <section class="card login-card mx-auto bg-white p-4 shadow-lg">
         <div class="text-center mb-4">
             <img src="icon.png" alt="Logo SMPN 2 Ngamprah" class="logo-login mb-2">
-            <h4 class="fw-bold mt-1 mb-0">SMPN 2 Ngamprah</h4>
-            <small class="text-muted">Sistem Informasi & Pembelajaran (E-Learning)</small>
+            <h4 class="fw-bold mb-0">SMPN 2 Ngamprah</h4>
+            <small class="text-muted">Sistem Informasi & Pembelajaran</small>
         </div>
 
-        <div id="alertError" class="alert alert-danger d-none py-2 small"></div>
-
+        <div id="alertError" class="alert alert-danger d-none py-2 small" role="alert"></div>
         <form id="formLogin">
             <div class="mb-3">
-                <label class="form-label small fw-bold">Masuk Sebagai</label>
-                <select id="role" class="form-select" onchange="gantiRole()">
-                    <option value="guru">Guru / Admin</option>
+                <label for="role" class="form-label fw-semibold">Masuk sebagai</label>
+                <select id="role" class="form-select" required>
+                    <option value="admin">Admin</option>
+                    <option value="guru">Guru</option>
                     <option value="siswa">Siswa</option>
-                    <option value="ortu">Orang Tua Siswa</option>
+                    <option value="ortu">Orang Tua</option>
                 </select>
             </div>
             <div class="mb-3">
-                <label class="form-label small fw-bold" id="labelUser">Username / NIP / Nama Guru</label>
-                <div class="input-group">
-                    <span class="input-group-text"><i class="bi bi-person"></i></span>
-                    <input list="listSaranUser" type="text" id="username" class="form-control" placeholder="Ketik huruf pertama nama atau NIP..." autocomplete="off" required>
-                    <datalist id="listSaranUser"></datalist>
-                </div>
-                <small class="text-muted" id="hintUser" style="font-size: 11px;">*Ketik nama atau NIP, lalu pilih dari daftar yang muncul.</small>
+                <label for="username" id="labelUser" class="form-label fw-semibold">Email Admin</label>
+                <input type="text" id="username" class="form-control" autocomplete="username" required>
+                <div id="hintUser" class="form-text">Gunakan akun Firebase Authentication administrator.</div>
             </div>
             <div class="mb-4">
-                <label class="form-label small fw-bold">Password</label>
-                <div class="input-group">
-                    <span class="input-group-text"><i class="bi bi-lock"></i></span>
-                    <input type="password" id="password" class="form-control" placeholder="Masukkan password" required>
-                </div>
+                <label for="password" class="form-label fw-semibold">Sandi</label>
+                <input type="password" id="password" class="form-control" autocomplete="current-password" required>
             </div>
             <button type="submit" class="btn btn-primary w-100 fw-bold py-2">
-                <i class="bi bi-box-arrow-in-right me-1"></i> Masuk ke Portal
+                <i class="bi bi-box-arrow-in-right me-1"></i> Masuk
             </button>
         </form>
 
         <div class="mt-4 p-3 bg-light rounded small text-muted">
-            <b>Info Akun Default:</b><br>
-            • Guru/Admin: <code>guru</code> atau <code>NIP (Data Guru)</code> | Pass: <code>123</code><br>
-            • Siswa: <code>NIS (Excel)</code> / <code>26001</code> | Pass: <code>123</code> (Otomatis <b>Hadir</b>)<br>
-            • Ortu: <code>ortu</code> | Pass: <code>123</code>
+            Guru menggunakan NIP, siswa menggunakan NIS, dan orang tua menggunakan username yang diberikan admin.
         </div>
-    </div>
-</div>
+    </section>
+</main>
 
-<!-- Library Firebase -->
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
-<!-- File Penghubung Kita -->
 <script src="firebase-sync.js"></script>
+<script src="portal-auth.js"></script>
 <script>
-    if (localStorage.getItem('userRole')) {
-        window.location.href = 'index.html';
-    }
+    const roleInput = document.getElementById('role');
+    const usernameInput = document.getElementById('username');
+    const labelUser = document.getElementById('labelUser');
+    const hintUser = document.getElementById('hintUser');
+    const formLogin = document.getElementById('formLogin');
+    const alertError = document.getElementById('alertError');
 
-    // Mengisi saran otomatis (Autocomplete) berdasarkan Role yang dipilih
-    function muatSaranUser() {
-        const role = document.getElementById('role').value;
-        const datalist = document.getElementById('listSaranUser');
-        datalist.innerHTML = '';
-
-        if (role === 'guru') {
-            const dataGuru = JSON.parse(localStorage.getItem('dataGuru')) || [];
-            // Saran akun admin default
-            datalist.innerHTML += `<option value="guru">Admin / Default</option>`;
-            // Saran dari data Excel Guru
-            dataGuru.forEach(g => {
-                datalist.innerHTML += `<option value="${g.nip}">${g.nama} - ${g.mapel}</option>`;
-            });
-        } else if (role === 'siswa') {
-            const dataSiswa = JSON.parse(localStorage.getItem('dataSiswa')) || [];
-            if (dataSiswa.length === 0) {
-                datalist.innerHTML += `<option value="26001">Budi Santoso (Demo)</option>`;
-            } else {
-                dataSiswa.forEach(s => {
-                    datalist.innerHTML += `<option value="${s.NIS}">${s.Nama} (${s.Kelas || '-'})</option>`;
-                });
-            }
-        } else {
-            datalist.innerHTML += `<option value="ortu">Orang Tua Siswa</option>`;
-        }
-    }
-
-    function gantiRole() {
-        const role = document.getElementById('role').value;
-        const label = document.getElementById('labelUser');
-        const input = document.getElementById('username');
-        const hint = document.getElementById('hintUser');
-        input.value = '';
-
-        if (role === 'siswa') {
-            label.innerText = 'NIS / Nama Siswa';
-            input.placeholder = 'Ketik huruf pertama nama atau NIS...';
-            hint.innerText = '*Ketik nama atau NIS, lalu pilih dari daftar yang muncul.';
+    function updateLoginLabel() {
+        const role = roleInput.value;
+        usernameInput.value = '';
+        if (role === 'admin') {
+            labelUser.innerText = 'Email Admin';
+            usernameInput.placeholder = 'Email akun administrator';
+            hintUser.innerText = 'Gunakan akun Firebase Authentication administrator.';
         } else if (role === 'guru') {
-            label.innerText = 'Username / NIP / Nama Guru';
-            input.placeholder = 'Ketik huruf pertama nama atau NIP...';
-            hint.innerText = '*Ketik nama atau NIP, lalu pilih dari daftar yang muncul.';
-        } else {
-            label.innerText = 'Username';
-            input.placeholder = 'Masukkan username (ortu)';
-            hint.innerText = '';
-        }
-        muatSaranUser();
-    }
-
-    function getTanggalHariIni() {
-        const now = new Date();
-        return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-    }
-
-    function catatKehadiranLogin(nis) {
-        const tgl = getTanggalHariIni();
-        const jam = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-
-        let absensiHarian = JSON.parse(localStorage.getItem('dataAbsensiHarian')) || {};
-        if (!absensiHarian[tgl]) absensiHarian[tgl] = {};
-        absensiHarian[tgl][nis] = { status: 'Hadir', jamLogin: jam };
-        localStorage.setItem('dataAbsensiHarian', JSON.stringify(absensiHarian));
-
-        let dataAbsensi = JSON.parse(localStorage.getItem('dataAbsensi')) || {};
-        dataAbsensi[nis] = 'Hadir';
-        localStorage.setItem('dataAbsensi', JSON.stringify(dataAbsensi));
-    }
-
-    document.getElementById('formLogin').addEventListener('submit', function(e) {
-        e.preventDefault();
-        const role = document.getElementById('role').value;
-        const user = document.getElementById('username').value.trim();
-        const pass = document.getElementById('password').value.trim();
-        const alertError = document.getElementById('alertError');
-        alertError.classList.add('d-none');
-
-        // Ambil database password kustom (jika user pernah ganti password)
-        const userPasswords = JSON.parse(localStorage.getItem('userPasswords')) || {};
-
-        if (role === 'guru') {
-            const dataGuru = JSON.parse(localStorage.getItem('dataGuru')) || [];
-            // Bisa login dengan NIP maupun Nama persis
-            const cariGuru = dataGuru.find(g => String(g.nip) === user || g.nama.toLowerCase() === user.toLowerCase());
-
-            const passAdmin = userPasswords['guru'] || '123';
-            if (user === 'guru' && pass === passAdmin) {
-                simpanSesi('guru', 'Admin / Bapak/Ibu Guru', 'guru');
-            } else if (cariGuru) {
-                const passGuru = userPasswords[String(cariGuru.nip)] || '123';
-                if (pass === passGuru) {
-                    simpanSesi('guru', cariGuru.nama, cariGuru.nip);
-                } else {
-                    tampilError('Password Guru salah!');
-                }
-            } else {
-                tampilError('Username/NIP Guru tidak ditemukan.');
-            }
-        } else if (role === 'ortu') {
-            const passOrtu = userPasswords['ortu'] || '123';
-            if (user === 'ortu' && pass === passOrtu) {
-                simpanSesi('ortu', 'Orang Tua Siswa', 'ortu');
-            } else {
-                tampilError('Username atau Password Orang Tua salah!');
-            }
+            labelUser.innerText = 'NIP Guru';
+            usernameInput.placeholder = 'Masukkan NIP';
+            hintUser.innerText = 'Sandi awal diberikan oleh admin dan wajib diganti saat login pertama.';
         } else if (role === 'siswa') {
-            const dataSiswa = JSON.parse(localStorage.getItem('dataSiswa')) || [];
-            // Bisa login dengan NIS maupun Nama persis
-            const cariSiswa = dataSiswa.find(s => String(s.NIS) === user || s.Nama.toLowerCase() === user.toLowerCase());
+            labelUser.innerText = 'NIS Siswa';
+            usernameInput.placeholder = 'Masukkan NIS';
+            hintUser.innerText = 'Sandi awal diberikan oleh admin dan wajib diganti saat login pertama.';
+        } else {
+            labelUser.innerText = 'Username Orang Tua';
+            usernameInput.placeholder = 'Masukkan username dari admin';
+            hintUser.innerText = 'Gunakan akun yang ditautkan admin ke data anak.';
+        }
+    }
 
-            if (cariSiswa) {
-                const passSiswa = userPasswords[String(cariSiswa.NIS)] || '123';
-                if (pass === passSiswa) {
-                    catatKehadiranLogin(cariSiswa.NIS);
-                    simpanSesi('siswa', cariSiswa.Nama, cariSiswa.NIS);
-                } else {
-                    tampilError('Password Siswa salah!');
-                }
-            } else if (user === '26001') {
-                const passDemo = userPasswords['26001'] || '123';
-                if (pass === passDemo) {
-                    catatKehadiranLogin('26001');
-                    simpanSesi('siswa', 'Budi Santoso (Demo)', '26001');
-                } else {
-                    tampilError('Password Siswa salah!');
-                }
-            } else {
-                tampilError('NIS/Nama Siswa tidak ditemukan di database Excel.');
-            }
+    roleInput.addEventListener('change', updateLoginLabel);
+    formLogin.addEventListener('submit', async event => {
+        event.preventDefault();
+        const button = formLogin.querySelector('button[type="submit"]');
+        button.disabled = true;
+        alertError.classList.add('d-none');
+        try {
+            await window.portalAuth.signIn(
+                roleInput.value,
+                usernameInput.value.trim(),
+                document.getElementById('password').value
+            );
+        } catch (error) {
+            alertError.innerText = error.code === 'auth/invalid-credential' || error.code === 'auth/wrong-password'
+                ? 'Username/email atau sandi tidak sesuai.'
+                : error.message || 'Login gagal. Periksa koneksi dan data akun.';
+            alertError.classList.remove('d-none');
+        } finally {
+            button.disabled = false;
         }
     });
-
-    function simpanSesi(role, nama, id) {
-        localStorage.setItem('userRole', role);
-        localStorage.setItem('userName', nama);
-        localStorage.setItem('userId', id);
-        if (role === 'ortu') {
-            window.location.href = 'absensi.html';
-        } else {
-            window.location.href = 'index.html';
-        }
-    }
-
-    function tampilError(pesan) {
-        const alertError = document.getElementById('alertError');
-        alertError.innerText = pesan;
-        alertError.classList.remove('d-none');
-    }
-
-    // Muat saran otomatis saat pertama kali dibuka
-    muatSaranUser();
 </script>
 </body>
 </html>

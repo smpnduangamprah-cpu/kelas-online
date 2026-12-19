@@ -3,191 +3,219 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Absensi & Kontrol Ortu - SMPN 2 Ngamprah</title>
+    <title>Absensi - SMPN 2 Ngamprah</title>
     <link rel="icon" type="image/png" href="icon.png">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
     <style>
-        body { background-color: #f4f7f6; }
-        .sidebar { min-height: 100vh; background-color: #0d47a1; color: white; }
-        .sidebar a { color: #e3f2fd; text-decoration: none; display: block; padding: 12px 20px; border-radius: 5px; margin-bottom: 5px; }
-        .sidebar a:hover, .sidebar a.active { background-color: #1565c0; color: white; font-weight: bold; }
-        .logo-sidebar { width: 56px; height: 56px; object-fit: contain; }
+        body { background: #f4f7f6; }
+        .sidebar { min-height: 100vh; background: #0d47a1; }
+        .sidebar a { color: #e3f2fd; display: block; padding: 10px 14px; margin-bottom: 4px; text-decoration: none; border-radius: 5px; }
+        .sidebar a:hover, .sidebar a.active { color: #fff; background: #1565c0; }
     </style>
 </head>
 <body>
-
 <div class="container-fluid">
     <div class="row">
-        <nav class="col-md-3 col-lg-2 d-md-block sidebar p-3 d-flex flex-column justify-content-between">
-            <div>
-                <div class="text-center mb-4">
-                    <img src="icon.png" alt="Logo" class="logo-sidebar mb-2">
-                    <h5 class="mt-1 fw-bold">SMPN 2 Ngamprah</h5>
-                    <small class="badge bg-warning text-dark mt-1" id="badgeRole">Role</small>
-                </div>
-                <a href="index.html" class="menu-non-ortu"><i class="bi bi-speedometer2 me-2"></i> Dashboard</a>
-                <a href="tugas.html" class="menu-non-ortu"><i class="bi bi-journal-text me-2"></i> Tugas & Materi</a>
-                <a href="absensi.html" class="active"><i class="bi bi-calendar-check me-2"></i> Absensi & Ortu</a>
-                <a href="kelas.html" class="menu-non-ortu"><i class="bi bi-camera-video me-2"></i> Kelas Online & Resume</a>
-                <a href="siswa.html" class="menu-guru"><i class="bi bi-people me-2"></i> Data Siswa (Excel)</a>
-                <a href="guru.html" class="menu-guru"><i class="bi bi-person-badge me-2"></i> Data Guru & Mapel</a>
-            </div>
-            <div class="mt-4 pt-3 border-top border-light border-opacity-25">
-                <a href="#" onclick="logout()" class="text-warning fw-bold"><i class="bi bi-box-arrow-left me-2"></i> Keluar (Logout)</a>
-            </div>
+        <nav class="col-md-3 col-lg-2 sidebar p-3">
+            <h5 class="text-white text-center mb-1">SMPN 2 Ngamprah</h5>
+            <div class="text-center mb-4"><span id="roleLabel" class="badge bg-warning text-dark"></span></div>
+            <div id="navigation"></div>
+            <button id="logout" class="btn btn-link text-warning text-decoration-none mt-3">Keluar</button>
         </nav>
-
-        <main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 py-4">
-            <h2 class="mb-4">Kehadiran Siswa & Monitoring Orang Tua</h2>
-
-            <div class="card shadow-sm border-0 mb-4 border-start border-success border-4">
-                <div class="card-body">
-                    <h5 class="fw-bold text-success"><i class="bi bi-shield-check"></i> Panel Orang Tua: Cek Kehadiran Anak</h5>
-                    <p class="small text-muted">Siswa otomatis berstatus <b>Hadir</b> saat berhasil login ke aplikasi. Anda juga dapat memilih tanggal untuk melihat riwayat.</p>
-                    <div class="row g-2 align-items-center">
-                        <div class="col-md-5">
-                            <input type="text" id="cariOrtu" class="form-control" placeholder="Ketik Nama atau NIS siswa...">
-                        </div>
-                        <div class="col-md-3">
-                            <input type="date" id="tglAbsensi" class="form-control" onchange="filterAbsensi()">
-                        </div>
-                        <div class="col-md-4">
-                            <button class="btn btn-success" onclick="filterAbsensi()"><i class="bi bi-search"></i> Cek Status</button>
-                            <button class="btn btn-outline-secondary" onclick="document.getElementById('cariOrtu').value=''; renderTabel();">Semua</button>
-                        </div>
-                    </div>
+        <main class="col-md-9 col-lg-10 px-md-4 py-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+                <div>
+                    <h1 class="h3 mb-1">Absensi Siswa</h1>
+                    <p id="userLabel" class="text-muted mb-0"></p>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    <input id="attendanceDate" type="date" class="form-control">
+                    <input id="searchStudents" type="search" class="form-control" placeholder="Cari nama, NIS, atau kelas">
                 </div>
             </div>
-
-            <div class="card shadow-sm border-0">
-                <div class="card-header bg-white d-flex justify-content-between align-items-center">
-                    <h5 class="mb-0 fw-bold">Daftar Kehadiran Tanggal: <span id="tglTampil"></span></h5>
-                    <span class="badge bg-info text-dark menu-guru">Guru dapat mengubah status di bawah</span>
-                </div>
-                <div class="card-body table-responsive">
-                    <table class="table table-hover align-middle">
+            <div id="status" class="alert d-none" role="status"></div>
+            <div class="card border-0 shadow-sm">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
                         <thead class="table-light">
-                            <tr>
-                                <th>NIS</th>
-                                <th>Nama Siswa</th>
-                                <th>Kelas</th>
-                                <th>Status Kehadiran</th>
-                                <th>Jam Login</th>
-                                <th class="menu-guru">Ubah Status (Guru)</th>
-                            </tr>
+                            <tr><th>NIS</th><th>Nama</th><th>Kelas</th><th>Status</th><th>Waktu</th><th id="editHeader" class="d-none">Ubah status</th></tr>
                         </thead>
-                        <tbody id="tabelAbsensi"></tbody>
+                        <tbody id="attendanceRows"></tbody>
                     </table>
                 </div>
             </div>
         </main>
     </div>
 </div>
-
-<!-- Library Firebase -->
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
-<!-- File Penghubung Kita -->
 <script src="firebase-sync.js"></script>
-
+<script src="portal-auth.js"></script>
 <script>
-    const userRole = localStorage.getItem('userRole');
-    if (!userRole) window.location.href = 'login.html';
-    document.getElementById('badgeRole').innerText = userRole.toUpperCase();
+(async () => {
+    const session = await window.portalAuth.requireUser(['admin', 'guru', 'siswa', 'ortu']);
+    if (!session) return;
+    const { db } = window.portalAuth;
+    const role = session.role;
+    const rows = document.getElementById('attendanceRows');
+    const statusBox = document.getElementById('status');
+    const dateInput = document.getElementById('attendanceDate');
+    const searchInput = document.getElementById('searchStudents');
+    const today = new Date();
+    dateInput.value = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    document.getElementById('roleLabel').innerText = role.toUpperCase();
+    document.getElementById('userLabel').innerText = `Login sebagai ${session.name || session.username || role}`;
+    document.getElementById('logout').addEventListener('click', () => window.portalAuth.logout());
 
-    if (userRole !== 'guru') {
-        document.querySelectorAll('.menu-guru').forEach(el => el.style.display = 'none');
-    }
-    if (userRole === 'ortu') {
-        document.querySelectorAll('.menu-non-ortu').forEach(el => el.style.display = 'none');
-    }
+    const navLinks = [
+        ['index.html', 'Dashboard', 'admin,guru'],
+        ['tugas.html', 'Tugas & Pengumpulan', 'admin,guru,siswa,ortu'],
+        ['absensi.html', 'Absensi', 'admin,guru,siswa,ortu'],
+        ['kelas.html', 'Kelas Online', 'admin,guru'],
+        ['admin-data.html', 'Kelola Data & Akun', 'admin'],
+        ['migrasi-data.html', 'Migrasi Data Lama', 'admin']
+    ];
+    document.getElementById('navigation').innerHTML = navLinks
+        .filter(([, , roles]) => roles.split(',').includes(role))
+        .map(([href, label]) => `<a href="${href}" ${href === 'absensi.html' ? 'class="active"' : ''}>${label}</a>`)
+        .join('');
 
-    function logout() {
-        localStorage.removeItem('userRole');
-        localStorage.removeItem('userName');
-        localStorage.removeItem('userId');
-        window.location.href = 'login.html';
-    }
+    const canEdit = role === 'admin' || role === 'guru';
+    document.getElementById('editHeader').classList.toggle('d-none', !canEdit);
+    if (role === 'siswa') searchInput.classList.add('d-none');
+    if (role === 'ortu') searchInput.placeholder = 'Cari nama anak atau NIS';
 
-    const now = new Date();
-    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-    document.getElementById('tglAbsensi').value = todayStr;
-
-    let dataSiswa = JSON.parse(localStorage.getItem('dataSiswa')) || [];
-    let absensiHarian = JSON.parse(localStorage.getItem('dataAbsensiHarian')) || {};
-
-    function renderTabel(filterText = '') {
-        const tgl = document.getElementById('tglAbsensi').value;
-        document.getElementById('tglTampil').innerText = tgl;
-        const absenTgl = absensiHarian[tgl] || {};
-
-        const tbody = document.getElementById('tabelAbsensi');
-        tbody.innerHTML = '';
-
-        if (dataSiswa.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">Belum ada data siswa. Silakan upload file Excel di menu <b>Data Siswa</b>.</td></tr>';
+    function showError(message) {
+        if (!message) {
+            statusBox.classList.add('d-none');
             return;
         }
+        statusBox.className = 'alert alert-danger';
+        statusBox.innerText = message;
+    }
 
-        const filtered = dataSiswa.filter(s => 
-            (s.Nama || '').toLowerCase().includes(filterText.toLowerCase()) || 
-            String(s.NIS || '').includes(filterText)
+    function statusClass(status) {
+        return ({ Hadir: 'success', Sakit: 'warning', Izin: 'info', Alpa: 'danger' })[status] || 'secondary';
+    }
+
+    async function getStudents() {
+        if (role === 'siswa') {
+            const doc = await db.collection('students').doc(String(session.nis)).get();
+            return doc.exists ? [{ NIS: doc.id, ...doc.data() }] : [];
+        }
+        if (role === 'ortu') {
+            const records = [];
+            for (const nis of session.linkedNis || []) {
+                const doc = await db.collection('students').doc(String(nis)).get();
+                if (doc.exists) records.push({ NIS: doc.id, ...doc.data() });
+            }
+            return records;
+        }
+        const snapshot = await db.collection('students').get();
+        return snapshot.docs.map(doc => ({ NIS: doc.id, ...doc.data() }));
+    }
+
+    async function getAttendance(student) {
+        const date = dateInput.value;
+        const snapshot = await db.collection('attendance')
+            .where('nis', '==', String(student.NIS))
+            .get();
+        const match = snapshot.docs.find(doc => doc.data().date === date);
+        return match
+            ? match.data()
+            : { date, nis: String(student.NIS), status: 'Belum Hadir', time: '' };
+    }
+
+    async function render() {
+        rows.replaceChildren();
+        const students = await getStudents();
+        const term = searchInput.value.trim().toLowerCase();
+        const filtered = students.filter(student =>
+            `${student.NIS} ${student.Nama || ''} ${student.Kelas || ''}`.toLowerCase().includes(term)
         );
-
-        if (filtered.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="6" class="text-center text-danger py-3">Siswa tidak ditemukan.</td></tr>';
+        if (!filtered.length) {
+            const row = rows.insertRow();
+            const cell = row.insertCell();
+            cell.colSpan = canEdit ? 6 : 5;
+            cell.className = 'text-center text-muted py-4';
+            cell.textContent = 'Tidak ada siswa yang cocok.';
             return;
         }
 
-        filtered.forEach(s => {
-            const record = absenTgl[s.NIS] || { status: 'Belum Hadir', jamLogin: '-' };
-            const status = record.status;
-            let badgeClass = 'bg-secondary';
-            if (status === 'Hadir') badgeClass = 'bg-success';
-            if (status === 'Sakit') badgeClass = 'bg-warning text-dark';
-            if (status === 'Izin') badgeClass = 'bg-info text-dark';
-            if (status === 'Alpa') badgeClass = 'bg-danger';
+        const attendanceByNis = new Map();
+        if (canEdit) {
+            const snapshot = await db.collection('attendance')
+                .where('date', '==', dateInput.value)
+                .get();
+            snapshot.docs.forEach(doc => {
+                const attendance = doc.data();
+                attendanceByNis.set(String(attendance.nis), attendance);
+            });
+        } else {
+            const records = await Promise.all(filtered.map(student => getAttendance(student)));
+            records.forEach(record => attendanceByNis.set(String(record.nis), record));
+        }
 
-            const kolomEdit = userRole === 'guru' ? `
-                <td>
-                    <select class="form-select form-select-sm w-auto" onchange="ubahStatus('${s.NIS}', this.value)">
-                        <option value="Belum Hadir" ${status === 'Belum Hadir' ? 'selected' : ''}>Belum Hadir</option>
-                        <option value="Hadir" ${status === 'Hadir' ? 'selected' : ''}>Hadir</option>
-                        <option value="Sakit" ${status === 'Sakit' ? 'selected' : ''}>Sakit</option>
-                        <option value="Izin" ${status === 'Izin' ? 'selected' : ''}>Izin</option>
-                        <option value="Alpa" ${status === 'Alpa' ? 'selected' : ''}>Alpa</option>
-                    </select>
-                </td>
-            ` : '';
+        for (const student of filtered) {
+            const attendance = attendanceByNis.get(String(student.NIS))
+                || { status: 'Belum Hadir', time: '' };
+            const row = rows.insertRow();
+            row.insertCell().textContent = student.NIS || '-';
+            row.insertCell().textContent = student.Nama || '-';
+            row.insertCell().textContent = student.Kelas || '-';
+            const statusCell = row.insertCell();
+            const badge = document.createElement('span');
+            badge.className = `badge text-bg-${statusClass(attendance.status)}`;
+            badge.textContent = attendance.status || 'Belum Hadir';
+            statusCell.append(badge);
+            const parsedTime = attendance.time ? new Date(attendance.time) : null;
+            const timeLabel = parsedTime && !Number.isNaN(parsedTime.getTime())
+                ? parsedTime.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+                : attendance.time || '-';
+            row.insertCell().textContent = timeLabel;
 
-            tbody.innerHTML += `
-                <tr>
-                    <td>${s.NIS || '-'}</td>
-                    <td class="fw-bold">${s.Nama || '-'}</td>
-                    <td>${s.Kelas || '-'}</td>
-                    <td><span class="badge ${badgeClass} fs-6">${status}</span></td>
-                    <td>${record.jamLogin || '-'}</td>
-                    ${kolomEdit}
-                </tr>
-            `;
-        });
+            if (canEdit) {
+                const editCell = row.insertCell();
+                const select = document.createElement('select');
+                select.className = 'form-select form-select-sm';
+                ['Belum Hadir', 'Hadir', 'Sakit', 'Izin', 'Alpa'].forEach(value => {
+                    const option = document.createElement('option');
+                    option.value = value;
+                    option.textContent = value;
+                    option.selected = value === attendance.status;
+                    select.append(option);
+                });
+                select.addEventListener('change', async () => {
+                    select.disabled = true;
+                    try {
+                        await db.collection('attendance').doc(`${dateInput.value}_${student.NIS}`).set({
+                            date: dateInput.value,
+                            nis: String(student.NIS),
+                            status: select.value,
+                            time: attendance.time || ''
+                        }, { merge: true });
+                        showError('');
+                        await render();
+                    } catch (error) {
+                        showError(`Status gagal disimpan: ${error.message}`);
+                    } finally {
+                        select.disabled = false;
+                    }
+                });
+                editCell.append(select);
+            }
+        }
     }
 
-    function ubahStatus(nis, statusBaru) {
-        const tgl = document.getElementById('tglAbsensi').value;
-        if (!absensiHarian[tgl]) absensiHarian[tgl] = {};
-        const jamSebelumnya = absensiHarian[tgl][nis]?.jamLogin || '-';
-        absensiHarian[tgl][nis] = { status: statusBaru, jamLogin: statusBaru === 'Hadir' && jamSebelumnya === '-' ? 'Manual Guru' : jamSebelumnya };
-        localStorage.setItem('dataAbsensiHarian', JSON.stringify(absensiHarian));
-        renderTabel(document.getElementById('cariOrtu').value);
+    dateInput.addEventListener('change', () => render().catch(error => showError(error.message)));
+    searchInput.addEventListener('input', () => render().catch(error => showError(error.message)));
+    try {
+        await render();
+    } catch (error) {
+        showError(`Gagal memuat absensi: ${error.message}`);
     }
-
-    function filterAbsensi() {
-        renderTabel(document.getElementById('cariOrtu').value);
-    }
-
-    renderTabel();
+})();
 </script>
 </body>
 </html>

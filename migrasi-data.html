@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Migrasi Data - SMPN 2 Ngamprah</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+<main class="container py-5">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div><h1 class="h3 mb-1">Migrasi data lama</h1><p class="text-muted mb-0">Salin data lama ke struktur Firebase yang dipisah menurut hak akses.</p></div>
+        <a class="btn btn-outline-primary" href="admin-data.html">Kembali ke data & akun</a>
+    </div>
+    <div class="alert alert-warning">
+        Migrasi ini tidak menghapus data lama. Sandi lama tidak dipindahkan; admin perlu membuat akun Firebase baru dengan sandi sementara unik.
+    </div>
+    <div id="status" class="alert d-none"></div>
+    <button id="migrate" class="btn btn-primary">Mulai migrasi data lama</button>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+<script src="firebase-sync.js"></script>
+<script src="portal-auth.js"></script>
+<script>
+(async () => {
+    const admin = await window.portalAuth.requireAdmin();
+    if (!admin) return;
+    const { db } = window.portalAuth;
+    const status = document.getElementById('status');
+    const button = document.getElementById('migrate');
+
+    function show(message, type = 'info') {
+        status.className = `alert alert-${type}`;
+        status.innerText = message;
+    }
+
+    async function commitOperations(operations) {
+        for (let start = 0; start < operations.length; start += 400) {
+            const batch = db.batch();
+            operations.slice(start, start + 400).forEach(operation => {
+                batch.set(db.collection(operation.collection).doc(operation.id), operation.data, { merge: true });
+            });
+            await batch.commit();
+        }
+    }
+
+    button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+            show('Membaca data lama…');
+            const legacyKeys = ['dataSiswa', 'dataGuru', 'dataTugas', 'dataAbsensiHarian', 'dataBreakoutRooms', 'dataResume'];
+            const legacySnapshots = await Promise.all(legacyKeys.map(key =>
+                db.collection('smpn2_ngamprah').doc(key).get()
+            ));
+            const legacy = Object.fromEntries(legacySnapshots.map((doc, index) => [
+                legacyKeys[index], doc.exists ? doc.data()?.data : undefined
+            ]));
+            const operations = [];
+            const studentRows = Array.isArray(legacy.dataSiswa) ? legacy.dataSiswa : [];
+            const teacherRows = Array.isArray(legacy.dataGuru) ? legacy.dataGuru : [];
+            const profilesSnapshot = await db.collection('portalUsers').get();
+            const teacherProfiles = profilesSnapshot.docs
+                .map(doc => ({ uid: doc.id, ...doc.data() }))
+                .filter(profile => profile.role === 'guru');
+            const teacherByName = new Map(teacherRows.map(teacher => [
+                String(teacher.nama || teacher.Nama || '').trim().toLowerCase(),
+                String(teacher.nip || teacher.NIP || '')
+            ]));
+            teacherProfiles.forEach(profile => {
+                if (profile.name && profile.nip) {
+                    teacherByName.set(String(profile.name).trim().toLowerCase(), String(profile.nip));
+                }
+            });
+
+            studentRows.forEach(student => {
+                const nis = String(student.NIS || '').trim();
+                if (!nis) return;
+                operations.push({
+                    collection: 'students',
+                    id: nis,
+                    data: { NIS: nis, Nama: String(student.Nama || '').trim(), Kelas: String(student.Kelas || '').trim() }
+                });
+            });
+
+            teacherRows.forEach(teacher => {
+                const nip = String(teacher.nip || teacher.NIP || '').trim();
+                if (!nip) return;
+                const profile = teacherProfiles.find(item => String(item.nip) === nip);
+                operations.push({
+                    collection: 'teachers',
+                    id: nip,
+                    data: {
+                        nip,
+                        nama: String(teacher.nama || teacher.Nama || '').trim(),
+                        mapel: String(teacher.mapel || teacher.Mapel || '').trim(),
+                        kelas: String(teacher.kelas || teacher.Kelas || '').trim(),
+                        ...(profile ? { accountUid: profile.uid } : {})
+                    }
+                });
+            });
+
+            let unmatchedSubmissions = 0;
+            const tasks = Array.isArray(legacy.dataTugas) ? legacy.dataTugas : [];
+            tasks.forEach((oldTask, index) => {
+                const assignmentId = `legacy_task_${index + 1}`;
+                const teacherName = String(oldTask.guru || '').trim();
+                const teacherNip = teacherByName.get(teacherName.toLowerCase()) || '';
+                const classes = Array.isArray(oldTask.rombel)
+                    ? oldTask.rombel
+                    : oldTask.rombel ? [oldTask.rombel] : [];
+                const targetNis = studentRows
+                    .filter(student => classes.length === 0
+                        || classes.includes('Semua Rombel')
+                        || classes.includes(String(student.Kelas || ''))
+                    )
+                    .map(student => String(student.NIS || '').trim())
+                    .filter(Boolean);
+                operations.push({
+                    collection: 'assignments',
+                    id: assignmentId,
+                    data: {
+                        subject: String(oldTask.mapel || ''),
+                        title: String(oldTask.judul || ''),
+                        deadline: String(oldTask.deadline || ''),
+                        targetClasses: classes,
+                        targetNis,
+                        description: String(oldTask.deskripsi || ''),
+                        teacherNip,
+                        teacherName,
+                        createdAt: new Date().toISOString(),
+                        migrated: true
+                    }
+                });
+
+                (oldTask.pengumpulan || []).forEach((submission, subIndex) => {
+                    const studentName = String(submission.nama || '').trim().toLowerCase();
+                    const className = String(submission.kelas || '').trim();
+                    const student = studentRows.find(row =>
+                        String(row.Nama || '').trim().toLowerCase() === studentName
+                        && (!className || String(row.Kelas || '').trim() === className)
+                    );
+                    if (!student) {
+                        unmatchedSubmissions++;
+                        return;
+                    }
+                    const nis = String(student.NIS);
+                    operations.push({
+                        collection: 'submissions',
+                        id: `${assignmentId}_${nis}_${subIndex + 1}`,
+                        data: {
+                            assignmentId,
+                            studentNis: nis,
+                            studentName: String(submission.nama || ''),
+                            className,
+                            link: String(submission.link || ''),
+                            submittedAt: new Date().toISOString(),
+                            migrated: true
+                        }
+                    });
+                });
+            });
+
+            const attendance = legacy.dataAbsensiHarian && typeof legacy.dataAbsensiHarian === 'object'
+                ? legacy.dataAbsensiHarian : {};
+            Object.entries(attendance).forEach(([date, dailyRecords]) => {
+                Object.entries(dailyRecords || {}).forEach(([nis, record]) => {
+                    operations.push({
+                        collection: 'attendance',
+                        id: `${date}_${nis}`,
+                        data: {
+                            date,
+                            nis: String(nis),
+                            status: typeof record === 'string' ? record : String(record.status || 'Belum Hadir'),
+                            time: typeof record === 'object' ? String(record.jamLogin || '') : ''
+                        }
+                    });
+                });
+            });
+
+            (Array.isArray(legacy.dataBreakoutRooms) ? legacy.dataBreakoutRooms : []).forEach((room, index) => {
+                const teacherName = String(room.guru || '').trim();
+                operations.push({
+                    collection: 'onlineRooms',
+                    id: `legacy_room_${index + 1}`,
+                    data: {
+                        subject: String(room.mapel || ''),
+                        className: '',
+                        link: String(room.link || ''),
+                        teacherNip: teacherByName.get(teacherName.toLowerCase()) || '',
+                        teacherName,
+                        migrated: true
+                    }
+                });
+            });
+
+            (Array.isArray(legacy.dataResume) ? legacy.dataResume : []).forEach((resume, index) => {
+                const teacherName = String(resume.guru || '').trim();
+                operations.push({
+                    collection: 'resumes',
+                    id: `legacy_resume_${index + 1}`,
+                    data: {
+                        subject: String(resume.mapel || ''),
+                        className: String(resume.rombel || ''),
+                        date: String(resume.tanggal || ''),
+                        title: String(resume.topik || ''),
+                        body: String(resume.isi || ''),
+                        teacherNip: teacherByName.get(teacherName.toLowerCase()) || '',
+                        teacherName,
+                        migrated: true
+                    }
+                });
+            });
+
+            show(`Menyalin ${operations.length} dokumen…`);
+            await commitOperations(operations);
+            show(`Migrasi selesai. ${operations.length} dokumen disalin. ${unmatchedSubmissions} pengumpulan lama tidak dapat dicocokkan dengan NIS siswa dan perlu diperiksa admin. Data lama tetap disimpan.`, unmatchedSubmissions ? 'warning' : 'success');
+        } catch (error) {
+            show(`Migrasi gagal: ${error.message}`);
+        } finally {
+            button.disabled = false;
+        }
+    });
+})();
+</script>
+</body>
+</html>

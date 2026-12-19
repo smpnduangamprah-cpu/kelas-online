@@ -1,0 +1,156 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function profilePath() {
+      return /databases/$(database)/documents/portalUsers/$(request.auth.uid);
+    }
+
+    function hasProfile() {
+      return signedIn() && exists(profilePath());
+    }
+
+    function profile() {
+      return get(profilePath()).data;
+    }
+
+    function isAdmin() {
+      return hasProfile() && profile().role == 'admin';
+    }
+
+    function isTeacher() {
+      return hasProfile() && profile().role == 'guru';
+    }
+
+    function isStudent() {
+      return hasProfile() && profile().role == 'siswa';
+    }
+
+    function isParent() {
+      return hasProfile() && profile().role == 'ortu';
+    }
+
+    function ownsStudent(nis) {
+      return isStudent() && profile().nis == nis;
+    }
+
+    function parentOfStudent(nis) {
+      return isParent() && nis in profile().linkedNis;
+    }
+
+    function teacherOwnsAssignment(assignmentId) {
+      return isTeacher()
+        && get(/databases/$(database)/documents/assignments/$(assignmentId)).data.teacherNip == profile().nip;
+    }
+
+    function canReadStudent(nis) {
+      return isAdmin() || isTeacher() || ownsStudent(nis) || parentOfStudent(nis);
+    }
+
+    function canReadAssignment(targetNis) {
+      return isAdmin()
+        || isTeacher()
+        || (isStudent() && profile().nis in targetNis)
+        || (isParent() && targetNis.hasAny(profile().linkedNis));
+    }
+
+    match /portalUsers/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin()
+        || (signedIn()
+          && request.auth.uid == uid
+          && resource.data.mustChangePassword == true
+          && request.resource.data.mustChangePassword == false
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mustChangePassword']));
+    }
+
+    match /students/{nis} {
+      allow read: if canReadStudent(nis);
+      allow write: if isAdmin();
+    }
+
+    match /teachers/{nip} {
+      allow read: if isAdmin() || isTeacher();
+      allow write: if isAdmin();
+    }
+
+    match /parents/{uid} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow write: if isAdmin();
+    }
+
+    match /assignments/{assignmentId} {
+      allow read: if resource.data.targetNis is list && canReadAssignment(resource.data.targetNis);
+      allow create: if isAdmin()
+        || (isTeacher() && request.resource.data.teacherNip == profile().nip);
+      allow update: if isAdmin()
+        || (teacherOwnsAssignment(assignmentId)
+          && request.resource.data.teacherNip == resource.data.teacherNip);
+      allow delete: if isAdmin() || teacherOwnsAssignment(assignmentId);
+    }
+
+    match /submissions/{submissionId} {
+      allow read: if isAdmin()
+        || (isTeacher() && teacherOwnsAssignment(resource.data.assignmentId))
+        || ownsStudent(resource.data.studentNis)
+        || parentOfStudent(resource.data.studentNis);
+      allow create: if isAdmin()
+        || (isStudent()
+          && request.resource.data.studentNis == profile().nis
+          && request.resource.data.studentName == profile().name
+          && request.resource.data.className == get(/databases/$(database)/documents/students/$(profile().nis)).data.Kelas
+          && exists(/databases/$(database)/documents/assignments/$(request.resource.data.assignmentId))
+          && profile().nis in get(/databases/$(database)/documents/assignments/$(request.resource.data.assignmentId)).data.targetNis
+          && request.resource.data.keys().hasOnly(['assignmentId', 'studentNis', 'studentName', 'className', 'link', 'submittedAt']));
+      allow update: if isAdmin()
+        || (isTeacher()
+          && teacherOwnsAssignment(resource.data.assignmentId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['score'])
+          && request.resource.data.score is int
+          && request.resource.data.score >= 0
+          && request.resource.data.score <= 100)
+        || (ownsStudent(resource.data.studentNis)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['link', 'submittedAt']));
+      allow delete: if isAdmin() || teacherOwnsAssignment(resource.data.assignmentId);
+    }
+
+    match /attendance/{attendanceId} {
+      allow read: if isAdmin()
+        || isTeacher()
+        || ownsStudent(resource.data.nis)
+        || parentOfStudent(resource.data.nis);
+      allow create, update: if isAdmin()
+        || isTeacher()
+        || (isStudent()
+          && request.resource.data.nis == profile().nis
+          && request.resource.data.status == 'Hadir'
+          && request.resource.data.keys().hasOnly(['date', 'nis', 'status', 'time']));
+      allow delete: if isAdmin() || isTeacher();
+    }
+
+    match /onlineRooms/{roomId} {
+      allow read: if isAdmin() || isTeacher();
+      allow create: if isAdmin() || (isTeacher() && request.resource.data.teacherNip == profile().nip);
+      allow update: if isAdmin()
+        || (isTeacher() && resource.data.teacherNip == profile().nip);
+      allow delete: if isAdmin() || (isTeacher() && resource.data.teacherNip == profile().nip);
+    }
+
+    match /resumes/{resumeId} {
+      allow read: if isAdmin() || isTeacher();
+      allow create: if isAdmin() || (isTeacher() && request.resource.data.teacherNip == profile().nip);
+      allow update: if isAdmin()
+        || (isTeacher() && resource.data.teacherNip == profile().nip);
+      allow delete: if isAdmin() || (isTeacher() && resource.data.teacherNip == profile().nip);
+    }
+
+    match /smpn2_ngamprah/{documentId} {
+      allow read, write: if isAdmin();
+    }
+  }
+}

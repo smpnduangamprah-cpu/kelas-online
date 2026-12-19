@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kelola Data & Akun - SMPN 2 Ngamprah</title>
+    <link rel="icon" type="image/png" href="icon.png">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+    <style>
+        body { background: #f4f7f6; }
+        .sidebar { min-height: 100vh; background: #0d47a1; }
+        .sidebar a { color: #e3f2fd; display: block; padding: 10px 14px; margin-bottom: 4px; text-decoration: none; border-radius: 5px; }
+        .sidebar a:hover, .sidebar a.active { color: #fff; background: #1565c0; }
+    </style>
+</head>
+<body>
+<div class="container-fluid">
+    <div class="row">
+        <nav class="col-md-3 col-lg-2 sidebar p-3">
+            <h5 class="text-white text-center">SMPN 2 Ngamprah</h5>
+            <div class="text-center mb-4"><span class="badge bg-warning text-dark">ADMIN</span></div>
+            <a href="index.html">Dashboard</a>
+            <a href="admin-data.html" class="active">Kelola Data & Akun</a>
+            <a href="migrasi-data.html">Migrasi Data Lama</a>
+            <a href="tugas.html">Tugas & Pengumpulan</a>
+            <a href="absensi.html">Absensi</a>
+            <a href="kelas.html">Kelas Online</a>
+            <button id="logout" class="btn btn-link text-warning text-decoration-none mt-3">Keluar</button>
+        </nav>
+        <main class="col-md-9 col-lg-10 px-md-4 py-4">
+            <h1 class="h3 mb-1">Kelola Data & Akun</h1>
+            <p class="text-muted">Hanya admin yang dapat menambah atau mengubah data pengguna.</p>
+            <div id="status" class="alert d-none" role="status"></div>
+            <ul class="nav nav-tabs mb-3" id="dataTabs">
+                <li class="nav-item"><button class="nav-link active" data-kind="guru">Guru</button></li>
+                <li class="nav-item"><button class="nav-link" data-kind="siswa">Siswa</button></li>
+                <li class="nav-item"><button class="nav-link" data-kind="ortu">Orang tua</button></li>
+            </ul>
+
+            <section id="importPanel" class="card border-0 shadow-sm mb-4">
+                <div class="card-body d-flex flex-wrap align-items-center gap-2">
+                    <div class="me-auto"><strong>Import Excel/CSV</strong><div class="small text-muted">Data diimpor tanpa akun; gunakan tombol “Buat akun” untuk membuat akun dan sandi unik per pengguna.</div></div>
+                    <input id="uploadFile" type="file" class="form-control" accept=".xlsx,.xls,.csv" style="max-width: 320px">
+                </div>
+            </section>
+
+            <section class="card border-0 shadow-sm mb-4">
+                <div class="card-header bg-white fw-bold" id="formTitle">Tambah data guru dan akun</div>
+                <div class="card-body">
+                    <form id="recordForm" class="row g-3">
+                        <div class="col-md-4" id="usernameWrap">
+                            <label for="username" class="form-label">Username / NIP / NIS</label>
+                            <input id="username" class="form-control" autocomplete="off" required>
+                        </div>
+                        <div class="col-md-8">
+                            <label for="name" class="form-label">Nama lengkap</label>
+                            <input id="name" class="form-control" required>
+                        </div>
+                        <div class="col-md-6" id="subjectWrap">
+                            <label for="subject" class="form-label">Mata pelajaran</label>
+                            <input id="subject" class="form-control">
+                        </div>
+                        <div class="col-md-6" id="classWrap">
+                            <label for="className" class="form-label">Kelas / rombel</label>
+                            <input id="className" class="form-control" placeholder="Contoh: 7A, 7B">
+                        </div>
+                        <div class="col-md-6 d-none" id="childrenWrap">
+                            <label for="searchChildren" class="form-label">Cari anak</label>
+                            <input id="searchChildren" class="form-control mb-2" type="search" placeholder="Cari nama, NIS, atau kelas">
+                            <div id="children" class="border rounded p-2" style="max-height: 180px; overflow-y: auto"></div>
+                            <div class="form-text">Orang tua hanya dapat melihat absensi dan pengumpulan siswa yang dipilih.</div>
+                        </div>
+                        <div class="col-md-6" id="passwordWrap">
+                            <label for="temporaryPassword" class="form-label">Sandi sementara</label>
+                            <input id="temporaryPassword" type="password" class="form-control" minlength="6" autocomplete="new-password">
+                            <div class="form-text">Wajib untuk akun baru. Tidak disimpan di database; pengguna harus menggantinya saat login pertama.</div>
+                        </div>
+                        <div class="col-12 d-flex gap-2">
+                            <button id="saveRecord" type="submit" class="btn btn-primary">Simpan data & buat akun</button>
+                            <button id="cancelEdit" type="button" class="btn btn-outline-secondary d-none">Batal edit</button>
+                        </div>
+                    </form>
+                </div>
+            </section>
+
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <h2 class="h5 mb-0" id="tableTitle">Daftar Guru</h2>
+                <input id="searchRecords" class="form-control" style="max-width: 360px" type="search" placeholder="Cari nama, NIP, mapel, atau kelas">
+            </div>
+            <div class="card border-0 shadow-sm">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light"><tr id="tableHead"></tr></thead>
+                        <tbody id="tableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </main>
+    </div>
+</div>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+<script src="firebase-sync.js"></script>
+<script src="portal-auth.js"></script>
+<script>
+(async () => {
+    const admin = await window.portalAuth.requireAdmin();
+    if (!admin) return;
+    const { db } = window.portalAuth;
+    const state = { kind: 'guru', editId: null, records: { guru: [], siswa: [], ortu: [] }, students: [], selectedNis: new Set() };
+    const form = document.getElementById('recordForm');
+    const statusBox = document.getElementById('status');
+    const search = document.getElementById('searchRecords');
+    const headers = {
+        guru: ['NIP', 'Nama', 'Mapel', 'Kelas', 'Akun', 'Aksi'],
+        siswa: ['NIS', 'Nama', 'Kelas', 'Akun', 'Aksi'],
+        ortu: ['Username', 'Nama', 'Anak tertaut', 'Aksi']
+    };
+
+    document.getElementById('logout').addEventListener('click', () => window.portalAuth.logout());
+
+    function notify(message, type = 'danger') {
+        statusBox.className = `alert alert-${type}`;
+        statusBox.innerText = message;
+    }
+
+    function setKind(kind) {
+        state.kind = kind;
+        state.editId = null;
+        form.reset();
+        search.value = '';
+        document.getElementById('searchChildren').value = '';
+        fillChildOptions([]);
+        document.getElementById('username').disabled = false;
+        document.getElementById('temporaryPassword').required = true;
+        document.getElementById('passwordWrap').classList.remove('d-none');
+        document.getElementById('cancelEdit').classList.add('d-none');
+        document.getElementById('subjectWrap').classList.toggle('d-none', kind !== 'guru');
+        document.getElementById('classWrap').classList.toggle('d-none', kind === 'ortu');
+        document.getElementById('childrenWrap').classList.toggle('d-none', kind !== 'ortu');
+        document.getElementById('formTitle').innerText = `Tambah data ${kind === 'ortu' ? 'orang tua' : kind} dan akun`;
+        document.getElementById('tableTitle').innerText = `Daftar ${kind === 'ortu' ? 'Orang Tua' : kind === 'guru' ? 'Guru' : 'Siswa'}`;
+        document.getElementById('saveRecord').innerText = 'Simpan data & buat akun';
+        document.getElementById('importPanel').classList.toggle('d-none', kind === 'ortu');
+        search.placeholder = kind === 'guru'
+            ? 'Cari nama, NIP, mapel, atau kelas'
+            : kind === 'siswa' ? 'Cari nama, NIS, atau kelas' : 'Cari nama atau username orang tua';
+        renderTable();
+    }
+
+    function fillChildOptions(selected = null) {
+        const container = document.getElementById('children');
+        if (selected !== null) state.selectedNis = new Set(selected.map(String));
+        const term = document.getElementById('searchChildren').value.trim().toLowerCase();
+        container.replaceChildren();
+        state.students.forEach(student => {
+            const labelText = `${student.Nama} (${student.NIS}) — ${student.Kelas || '-'}`;
+            if (!labelText.toLowerCase().includes(term)) return;
+            const label = document.createElement('label');
+            label.className = 'form-check d-block';
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.className = 'form-check-input child-checkbox me-2';
+            checkbox.value = String(student.NIS);
+            checkbox.checked = state.selectedNis.has(String(student.NIS));
+            checkbox.addEventListener('change', () => {
+                if (checkbox.checked) state.selectedNis.add(checkbox.value);
+                else state.selectedNis.delete(checkbox.value);
+            });
+            const text = document.createElement('span');
+            text.textContent = labelText;
+            label.append(checkbox, text);
+            container.append(label);
+        });
+    }
+
+    function renderTable() {
+        const head = document.getElementById('tableHead');
+        const body = document.getElementById('tableBody');
+        head.replaceChildren(...headers[state.kind].map(text => {
+            const cell = document.createElement('th');
+            cell.textContent = text;
+            return cell;
+        }));
+        body.replaceChildren();
+        const term = search.value.trim().toLowerCase();
+        const records = state.records[state.kind].filter(record =>
+            Object.values(record).join(' ').toLowerCase().includes(term)
+        );
+        if (!records.length) {
+            const row = body.insertRow();
+            const cell = row.insertCell();
+            cell.colSpan = headers[state.kind].length;
+            cell.className = 'text-center text-muted py-4';
+            cell.textContent = 'Belum ada data yang cocok.';
+            return;
+        }
+
+        records.forEach(record => {
+            const row = body.insertRow();
+            const values = state.kind === 'guru'
+                ? [record.nip, record.nama, record.mapel, record.kelas, record.accountUid ? 'Aktif' : 'Belum ada']
+                : state.kind === 'siswa'
+                    ? [record.NIS, record.Nama, record.Kelas, record.accountUid ? 'Aktif' : 'Belum ada']
+                    : [record.username, record.name, (record.linkedNis || []).map(nis => {
+                        const student = state.students.find(item => String(item.NIS) === String(nis));
+                        return student ? `${student.Nama} (${nis})` : nis;
+                    }).join(', ')];
+            values.forEach(value => row.insertCell().textContent = value || '-');
+            const actions = row.insertCell();
+            const edit = document.createElement('button');
+            edit.className = 'btn btn-sm btn-outline-primary me-1';
+            edit.textContent = 'Edit';
+            edit.addEventListener('click', () => startEdit(record));
+            actions.append(edit);
+            if (state.kind !== 'ortu' && !record.accountUid) {
+                const account = document.createElement('button');
+                account.className = 'btn btn-sm btn-outline-success';
+                account.textContent = 'Buat akun';
+                account.addEventListener('click', () => startEdit(record, true));
+                actions.append(account);
+            }
+        });
+    }
+
+    function startEdit(record, accountOnly = false) {
+        state.editId = state.kind === 'guru' ? String(record.nip) : state.kind === 'siswa' ? String(record.NIS) : record.uid;
+        document.getElementById('username').value = state.kind === 'guru' ? record.nip : state.kind === 'siswa' ? record.NIS : record.username;
+        document.getElementById('username').disabled = true;
+        document.getElementById('name').value = state.kind === 'ortu' ? record.name : state.kind === 'guru' ? record.nama : record.Nama;
+        document.getElementById('subject').value = record.mapel || '';
+        document.getElementById('className').value = state.kind === 'siswa' ? record.Kelas || '' : record.kelas || '';
+        fillChildOptions(record.linkedNis || []);
+        const hasAccount = Boolean(record.accountUid || state.kind === 'ortu');
+        document.getElementById('temporaryPassword').required = accountOnly || !hasAccount;
+        document.getElementById('passwordWrap').classList.toggle('d-none', hasAccount && !accountOnly);
+        document.getElementById('formTitle').innerText = accountOnly ? `Buat akun ${record.nama || record.Nama}` : `Edit ${state.kind}`;
+        document.getElementById('saveRecord').innerText = accountOnly ? 'Buat akun' : 'Simpan perubahan';
+        document.getElementById('cancelEdit').classList.remove('d-none');
+    }
+
+    function resetForm() {
+        state.editId = null;
+        form.reset();
+        document.getElementById('searchChildren').value = '';
+        document.getElementById('username').disabled = false;
+        document.getElementById('temporaryPassword').required = true;
+        document.getElementById('passwordWrap').classList.remove('d-none');
+        document.getElementById('formTitle').innerText = `Tambah data ${state.kind === 'ortu' ? 'orang tua' : state.kind} dan akun`;
+        document.getElementById('saveRecord').innerText = 'Simpan data & buat akun';
+        document.getElementById('cancelEdit').classList.add('d-none');
+        fillChildOptions([]);
+    }
+
+    async function reloadData() {
+        const [teachers, students, parents] = await Promise.all([
+            db.collection('teachers').get(),
+            db.collection('students').get(),
+            db.collection('parents').get()
+        ]);
+        state.records.guru = teachers.docs.map(doc => ({ nip: doc.id, ...doc.data() }));
+        state.records.siswa = students.docs.map(doc => ({ NIS: doc.id, ...doc.data() }));
+        state.records.ortu = parents.docs.map(doc => ({ uid: doc.id, ...doc.data() }));
+        state.students = state.records.siswa;
+        fillChildOptions();
+        renderTable();
+    }
+
+    document.getElementById('dataTabs').addEventListener('click', event => {
+        const button = event.target.closest('button[data-kind]');
+        if (!button) return;
+        document.querySelectorAll('#dataTabs .nav-link').forEach(item => item.classList.remove('active'));
+        button.classList.add('active');
+        setKind(button.dataset.kind);
+    });
+    document.getElementById('cancelEdit').addEventListener('click', resetForm);
+    search.addEventListener('input', renderTable);
+    document.getElementById('searchChildren').addEventListener('input', () => fillChildOptions());
+    document.getElementById('uploadFile').addEventListener('change', event => {
+        const file = event.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = async loadEvent => {
+            try {
+                const workbook = XLSX.read(new Uint8Array(loadEvent.target.result), { type: 'array' });
+                const sheet = workbook.Sheets[workbook.SheetNames[0]];
+                const rows = XLSX.utils.sheet_to_json(sheet);
+                const operations = rows.map(row => {
+                    if (state.kind === 'guru') {
+                        const nip = String(row.NIP ?? row.nip ?? '').trim();
+                        return nip ? {
+                            collection: 'teachers',
+                            id: nip,
+                            data: {
+                                nip,
+                                nama: String(row.Nama ?? row.nama ?? '').trim(),
+                                mapel: String(row.Mapel ?? row.mapel ?? '').trim(),
+                                kelas: String(row.Kelas ?? row.kelas ?? '').trim()
+                            }
+                        } : null;
+                    }
+                    const nis = String(row.NIS ?? row.nis ?? '').trim();
+                    return nis ? {
+                        collection: 'students',
+                        id: nis,
+                        data: {
+                            NIS: nis,
+                            Nama: String(row.Nama ?? row.nama ?? '').trim(),
+                            Kelas: String(row.Kelas ?? row.kelas ?? '').trim()
+                        }
+                    } : null;
+                }).filter(Boolean);
+
+                if (!operations.length) throw new Error('Tidak ada baris dengan kolom NIP/NIS yang valid.');
+                for (let start = 0; start < operations.length; start += 400) {
+                    const batch = db.batch();
+                    operations.slice(start, start + 400).forEach(item => {
+                        batch.set(db.collection(item.collection).doc(item.id), item.data, { merge: true });
+                    });
+                    await batch.commit();
+                }
+                await reloadData();
+                notify(`${operations.length} data berhasil diimpor. Buat akun tiap pengguna dari tabel.`, 'success');
+            } catch (error) {
+                notify(`Import gagal: ${error.message}`);
+            } finally {
+                event.target.value = '';
+            }
+        };
+        reader.readAsArrayBuffer(file);
+    });
+
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        const button = document.getElementById('saveRecord');
+        button.disabled = true;
+        const enteredUsername = document.getElementById('username').value.trim();
+        const username = state.kind === 'ortu' ? enteredUsername.toLowerCase() : enteredUsername;
+        const name = document.getElementById('name').value.trim();
+        const password = document.getElementById('temporaryPassword').value;
+        const selectedNis = [...state.selectedNis];
+        const isEditing = state.editId !== null;
+
+        try {
+            if (state.kind === 'guru') {
+                const record = {
+                    nip: username,
+                    nama: name,
+                    mapel: document.getElementById('subject').value.trim(),
+                    kelas: document.getElementById('className').value.trim()
+                };
+                const previous = state.records.guru.find(item => String(item.nip) === username);
+                if (isEditing && previous?.accountUid) {
+                    await db.collection('teachers').doc(username).update(record);
+                    await db.collection('portalUsers').doc(previous.accountUid).update({ name });
+                } else {
+                    await db.collection('teachers').doc(username).set(record, { merge: true });
+                    const account = await window.portalAuth.findAccount('guru', username)
+                        || await window.portalAuth.createAccount({ role: 'guru', username, name, password, nip: username });
+                    await db.collection('portalUsers').doc(account.uid).update({ name });
+                    await db.collection('teachers').doc(username).update({ accountUid: account.uid });
+                }
+            } else if (state.kind === 'siswa') {
+                const record = { NIS: username, Nama: name, Kelas: document.getElementById('className').value.trim() };
+                const previous = state.records.siswa.find(item => String(item.NIS) === username);
+                if (isEditing && previous?.accountUid) {
+                    await db.collection('students').doc(username).update(record);
+                    await db.collection('portalUsers').doc(previous.accountUid).update({ name });
+                } else {
+                    await db.collection('students').doc(username).set(record, { merge: true });
+                    const account = await window.portalAuth.findAccount('siswa', username)
+                        || await window.portalAuth.createAccount({ role: 'siswa', username, name, password, nis: username });
+                    await db.collection('portalUsers').doc(account.uid).update({ name });
+                    await db.collection('students').doc(username).update({ accountUid: account.uid });
+                }
+            } else {
+                if (selectedNis.length === 0) throw new Error('Pilih setidaknya satu siswa untuk ditautkan ke akun orang tua.');
+                if (isEditing) {
+                    await db.collection('parents').doc(state.editId).update({ name, username, linkedNis: selectedNis });
+                    await db.collection('portalUsers').doc(state.editId).update({ name, username, linkedNis: selectedNis });
+                } else {
+                    const account = await window.portalAuth.findAccount('ortu', username)
+                        || await window.portalAuth.createAccount({ role: 'ortu', username, name, password, linkedNis: selectedNis });
+                    await db.collection('portalUsers').doc(account.uid).update({ name, username, linkedNis: selectedNis });
+                    await db.collection('parents').doc(account.uid).set({
+                        name, username, linkedNis: selectedNis, accountUid: account.uid, createdAt: new Date().toISOString()
+                    });
+                }
+            }
+            resetForm();
+            await reloadData();
+            notify('Data berhasil disimpan.', 'success');
+        } catch (error) {
+            notify(`Data gagal disimpan: ${error.message}`);
+        } finally {
+            button.disabled = false;
+        }
+    });
+
+    try {
+        await reloadData();
+        const initialTab = window.location.hash.replace('#', '');
+        if (['guru', 'siswa', 'ortu'].includes(initialTab)) {
+            document.querySelector(`#dataTabs [data-kind="${initialTab}"]`).click();
+        }
+    } catch (error) {
+        notify(`Gagal memuat data: ${error.message}`);
+    }
+})();
+</script>
+</body>
+</html>
