@@ -11,6 +11,7 @@
         .sidebar { min-height: 100vh; background: #0d47a1; }
         .sidebar a { color: #e3f2fd; display: block; padding: 10px 14px; margin-bottom: 4px; text-decoration: none; border-radius: 5px; }
         .sidebar a:hover, .sidebar a.active { color: #fff; background: #1565c0; }
+        @media (max-width: 767.98px) { .sidebar { min-height: auto; } }
     </style>
 </head>
 <body>
@@ -28,12 +29,33 @@
                     <h1 class="h3 mb-1">Absensi Siswa</h1>
                     <p id="userLabel" class="text-muted mb-0"></p>
                 </div>
-                <div class="d-flex flex-wrap gap-2">
-                    <input id="attendanceDate" type="date" class="form-control">
-                    <input id="searchStudents" type="search" class="form-control" placeholder="Cari nama, NIS, atau kelas">
+                <div class="d-flex flex-wrap gap-2 align-items-end">
+                    <div id="attendanceClassWrap" class="d-none">
+                        <label for="attendanceClass" class="form-label mb-1">Rombel absensi</label>
+                        <select id="attendanceClass" class="form-select"><option value="">Pilih rombel</option></select>
+                    </div>
+                    <div>
+                        <label for="attendanceDate" class="form-label mb-1">Tanggal</label>
+                        <input id="attendanceDate" type="date" class="form-control">
+                    </div>
+                    <div id="searchStudentsWrap">
+                        <label for="searchStudents" class="form-label mb-1">Pencarian</label>
+                        <input id="searchStudents" type="search" class="form-control" placeholder="Cari nama atau NIS">
+                    </div>
                 </div>
             </div>
             <div id="status" class="alert d-none" role="status"></div>
+            <section class="card border-0 shadow-sm mb-4">
+                <div class="card-header bg-white fw-bold">Absensi harian</div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr><th>NIS</th><th>Nama</th><th>Kelas</th><th>Status</th><th>Waktu</th><th id="editHeader" class="d-none">Ubah status</th></tr>
+                        </thead>
+                        <tbody id="attendanceRows"></tbody>
+                    </table>
+                </div>
+            </section>
             <section id="recapPanel" class="card border-0 shadow-sm mb-4 d-none">
                 <div class="card-header bg-white fw-bold">Rekap absensi per rombel</div>
                 <div class="card-body">
@@ -45,22 +67,12 @@
                     </form>
                     <p class="small text-muted mt-3 mb-2">Semester Juli–Desember atau Januari–Juni mengikuti tanggal acuan. Hanya catatan yang tersimpan dihitung; hari kosong bukan otomatis alpa. Rombel mengikuti data siswa saat ini.</p>
                     <div id="recapStatus" class="small mb-2" role="status"></div>
-                    <div class="table-responsive"><table class="table table-sm table-striped">
+                    <div id="recapResults" class="table-responsive d-none"><table class="table table-sm table-striped">
                         <thead><tr><th>NIS</th><th>Nama</th><th>Hadir</th><th>Sakit</th><th>Izin</th><th>Alpa</th><th>Belum Hadir</th></tr></thead>
                         <tbody id="recapRows"></tbody>
                     </table></div>
                 </div>
             </section>
-            <div class="card border-0 shadow-sm">
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0">
-                        <thead class="table-light">
-                            <tr><th>NIS</th><th>Nama</th><th>Kelas</th><th>Status</th><th>Waktu</th><th id="editHeader" class="d-none">Ubah status</th></tr>
-                        </thead>
-                        <tbody id="attendanceRows"></tbody>
-                    </table>
-                </div>
-            </div>
         </main>
     </div>
 </div>
@@ -79,6 +91,8 @@
     const statusBox = document.getElementById('status');
     const dateInput = document.getElementById('attendanceDate');
     const searchInput = document.getElementById('searchStudents');
+    const attendanceClass = document.getElementById('attendanceClass');
+    let renderVersion = 0;
     const today = new Date();
     dateInput.value = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
     document.getElementById('roleLabel').innerText = role.toUpperCase();
@@ -100,8 +114,29 @@
 
     const canEdit = role === 'admin' || role === 'guru';
     document.getElementById('editHeader').classList.toggle('d-none', !canEdit);
-    if (role === 'siswa') searchInput.classList.add('d-none');
+    document.getElementById('attendanceClassWrap').classList.toggle('d-none', !canEdit);
+    if (canEdit) searchInput.disabled = true;
+    if (role === 'siswa') document.getElementById('searchStudentsWrap').classList.add('d-none');
     if (role === 'ortu') searchInput.placeholder = 'Cari nama anak atau NIS';
+
+    if (canEdit) {
+        try {
+            const students = await getStudents();
+            const classes = [...new Set(students.map(student => String(student.Kelas || '').trim()).filter(Boolean))]
+                .sort((a, b) => a.localeCompare(b, 'id', { numeric: true }));
+            if (!classes.length) showError('Belum ada rombel. Isi kelas pada data siswa terlebih dahulu.');
+            classes.forEach(name => {
+                [attendanceClass, ...(role === 'admin' ? [document.getElementById('recapClass')] : [])].forEach(select => {
+                    const option = document.createElement('option');
+                    option.value = name;
+                    option.textContent = name;
+                    select.append(option);
+                });
+            });
+        } catch (error) {
+            showError(`Gagal memuat daftar rombel: ${error.message}`);
+        }
+    }
 
     if (role === 'admin') {
         const panel = document.getElementById('recapPanel');
@@ -109,8 +144,19 @@
         const recapDate = document.getElementById('recapDate');
         const recapStatus = document.getElementById('recapStatus');
         const recapRows = document.getElementById('recapRows');
+        const recapResults = document.getElementById('recapResults');
+        const periodInput = document.getElementById('recapPeriod');
+        let recapVersion = 0;
         panel.classList.remove('d-none');
         recapDate.value = dateInput.value;
+        recapStatus.textContent = 'Pilih rombel dan periode, lalu tampilkan rekap.';
+
+        [classInput, recapDate, periodInput].forEach(input => input.addEventListener('change', () => {
+            recapVersion++;
+            recapRows.replaceChildren();
+            recapResults.classList.add('d-none');
+            recapStatus.textContent = 'Pilih rombel dan periode, lalu tampilkan rekap.';
+        }));
 
         function formatDate(date) {
             return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -134,32 +180,26 @@
             return [formatDate(start), formatDate(end)];
         }
 
-        try {
-            const students = await getStudents();
-            [...new Set(students.map(student => String(student.Kelas || '').trim()).filter(Boolean))]
-                .sort((a, b) => a.localeCompare(b, 'id', { numeric: true }))
-                .forEach(name => {
-                    const option = document.createElement('option');
-                    option.value = name;
-                    option.textContent = name;
-                    classInput.append(option);
-                });
-        } catch (error) {
-            recapStatus.textContent = `Gagal memuat rombel: ${error.message}`;
-        }
-
         document.getElementById('recapForm').addEventListener('submit', async event => {
             event.preventDefault();
+            if (!classInput.value) {
+                recapStatus.textContent = 'Pilih rombel terlebih dahulu.';
+                return;
+            }
+            const version = ++recapVersion;
+            const selectedClass = classInput.value;
             const button = event.currentTarget.querySelector('button');
             button.disabled = true;
             recapRows.replaceChildren();
+            recapResults.classList.add('d-none');
             try {
-                const [start, end] = recapRange(recapDate.value, document.getElementById('recapPeriod').value);
+                const [start, end] = recapRange(recapDate.value, periodInput.value);
                 const [students, snapshot] = await Promise.all([
                     getStudents(),
                     db.collection('attendance').where('date', '>=', start).where('date', '<=', end).get()
                 ]);
-                const selectedStudents = students.filter(student => String(student.Kelas || '').trim() === classInput.value);
+                if (version !== recapVersion) return;
+                const selectedStudents = students.filter(student => String(student.Kelas || '').trim() === selectedClass);
                 const counts = new Map(selectedStudents.map(student => [String(student.NIS), {
                     'Hadir': 0, 'Sakit': 0, 'Izin': 0, 'Alpa': 0, 'Belum Hadir': 0
                 }]));
@@ -181,9 +221,10 @@
                     [student.NIS, student.Nama, count.Hadir, count.Sakit, count.Izin, count.Alpa, count['Belum Hadir']]
                         .forEach(value => { row.insertCell().textContent = String(value ?? ''); });
                 });
-                recapStatus.textContent = `Rombel ${classInput.value}: ${start} s.d. ${end} (${selectedStudents.length} siswa).`;
+                recapStatus.textContent = `Rombel ${selectedClass}: ${start} s.d. ${end} (${selectedStudents.length} siswa).`;
+                recapResults.classList.remove('d-none');
             } catch (error) {
-                recapStatus.textContent = `Gagal membuat rekap: ${error.message}`;
+                if (version === recapVersion) recapStatus.textContent = `Gagal membuat rekap: ${error.message}`;
             } finally {
                 button.disabled = false;
             }
@@ -220,8 +261,7 @@
         return snapshot.docs.map(doc => ({ NIS: doc.id, ...doc.data() }));
     }
 
-    async function getAttendance(student) {
-        const date = dateInput.value;
+    async function getAttendance(student, date) {
         const snapshot = await db.collection('attendance')
             .where('nis', '==', String(student.NIS))
             .get();
@@ -232,93 +272,113 @@
     }
 
     async function render() {
-        rows.replaceChildren();
-        const students = await getStudents();
+        const version = ++renderVersion;
+        const selectedClass = attendanceClass.value;
+        const date = dateInput.value;
         const term = searchInput.value.trim().toLowerCase();
-        const filtered = students.filter(student =>
-            `${student.NIS} ${student.Nama || ''} ${student.Kelas || ''}`.toLowerCase().includes(term)
-        );
-        if (!filtered.length) {
+        rows.replaceChildren();
+        if (canEdit && !selectedClass) {
             const row = rows.insertRow();
             const cell = row.insertCell();
-            cell.colSpan = canEdit ? 6 : 5;
+            cell.colSpan = 6;
             cell.className = 'text-center text-muted py-4';
-            cell.textContent = 'Tidak ada siswa yang cocok.';
+            cell.textContent = 'Pilih rombel terlebih dahulu untuk melihat absensi.';
             return;
         }
-
-        const attendanceByNis = new Map();
-        if (canEdit) {
-            const snapshot = await db.collection('attendance')
-                .where('date', '==', dateInput.value)
-                .get();
-            snapshot.docs.forEach(doc => {
-                const attendance = doc.data();
-                attendanceByNis.set(String(attendance.nis), attendance);
-            });
-        } else {
-            const records = await Promise.all(filtered.map(student => getAttendance(student)));
-            records.forEach(record => attendanceByNis.set(String(record.nis), record));
-        }
-
-        for (const student of filtered) {
-            const attendance = attendanceByNis.get(String(student.NIS))
-                || { status: 'Belum Hadir', time: '' };
-            const row = rows.insertRow();
-            row.insertCell().textContent = student.NIS || '-';
-            row.insertCell().textContent = student.Nama || '-';
-            row.insertCell().textContent = student.Kelas || '-';
-            const statusCell = row.insertCell();
-            const badge = document.createElement('span');
-            badge.className = `badge text-bg-${statusClass(attendance.status)}`;
-            badge.textContent = attendance.status || 'Belum Hadir';
-            statusCell.append(badge);
-            const parsedTime = attendance.time ? new Date(attendance.time) : null;
-            const timeLabel = parsedTime && !Number.isNaN(parsedTime.getTime())
-                ? parsedTime.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
-                : attendance.time || '-';
-            row.insertCell().textContent = timeLabel;
-
-            if (canEdit) {
-                const editCell = row.insertCell();
-                const select = document.createElement('select');
-                select.className = 'form-select form-select-sm';
-                ['Belum Hadir', 'Hadir', 'Sakit', 'Izin', 'Alpa'].forEach(value => {
-                    const option = document.createElement('option');
-                    option.value = value;
-                    option.textContent = value;
-                    option.selected = value === attendance.status;
-                    select.append(option);
-                });
-                select.addEventListener('change', async () => {
-                    select.disabled = true;
-                    try {
-                        await db.collection('attendance').doc(`${dateInput.value}_${student.NIS}`).set({
-                            date: dateInput.value,
-                            nis: String(student.NIS),
-                            status: select.value,
-                            time: attendance.time || ''
-                        }, { merge: true });
-                        showError('');
-                        await render();
-                    } catch (error) {
-                        showError(`Status gagal disimpan: ${error.message}`);
-                    } finally {
-                        select.disabled = false;
-                    }
-                });
-                editCell.append(select);
+        try {
+            const students = await getStudents();
+            if (version !== renderVersion) return;
+            const filtered = students.filter(student =>
+                (!canEdit || String(student.Kelas || '').trim() === selectedClass)
+                && `${student.NIS} ${student.Nama || ''} ${student.Kelas || ''}`.toLowerCase().includes(term)
+            );
+            if (!filtered.length) {
+                const row = rows.insertRow();
+                const cell = row.insertCell();
+                cell.colSpan = canEdit ? 6 : 5;
+                cell.className = 'text-center text-muted py-4';
+                cell.textContent = 'Tidak ada siswa yang cocok.';
+                return;
             }
+
+            const attendanceByNis = new Map();
+            if (canEdit) {
+                const snapshot = await db.collection('attendance')
+                    .where('date', '==', date)
+                    .get();
+                if (version !== renderVersion) return;
+                snapshot.docs.forEach(doc => {
+                    const attendance = doc.data();
+                    attendanceByNis.set(String(attendance.nis), attendance);
+                });
+            } else {
+                const records = await Promise.all(filtered.map(student => getAttendance(student, date)));
+                if (version !== renderVersion) return;
+                records.forEach(record => attendanceByNis.set(String(record.nis), record));
+            }
+
+            for (const student of filtered) {
+                const attendance = attendanceByNis.get(String(student.NIS))
+                    || { status: 'Belum Hadir', time: '' };
+                const row = rows.insertRow();
+                row.insertCell().textContent = student.NIS || '-';
+                row.insertCell().textContent = student.Nama || '-';
+                row.insertCell().textContent = student.Kelas || '-';
+                const statusCell = row.insertCell();
+                const badge = document.createElement('span');
+                badge.className = `badge text-bg-${statusClass(attendance.status)}`;
+                badge.textContent = attendance.status || 'Belum Hadir';
+                statusCell.append(badge);
+                const parsedTime = attendance.time ? new Date(attendance.time) : null;
+                const timeLabel = parsedTime && !Number.isNaN(parsedTime.getTime())
+                    ? parsedTime.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+                    : attendance.time || '-';
+                row.insertCell().textContent = timeLabel;
+
+                if (canEdit) {
+                    const editCell = row.insertCell();
+                    const select = document.createElement('select');
+                    select.className = 'form-select form-select-sm';
+                    ['Belum Hadir', 'Hadir', 'Sakit', 'Izin', 'Alpa'].forEach(value => {
+                        const option = document.createElement('option');
+                        option.value = value;
+                        option.textContent = value;
+                        option.selected = value === attendance.status;
+                        select.append(option);
+                    });
+                    select.addEventListener('change', async () => {
+                        select.disabled = true;
+                        try {
+                            await db.collection('attendance').doc(`${date}_${student.NIS}`).set({
+                                date,
+                                nis: String(student.NIS),
+                                status: select.value,
+                                time: attendance.time || ''
+                            }, { merge: true });
+                            showError('');
+                            await render();
+                        } catch (error) {
+                            showError(`Status gagal disimpan: ${error.message}`);
+                        } finally {
+                            select.disabled = false;
+                        }
+                    });
+                    editCell.append(select);
+                }
+            }
+        } catch (error) {
+            if (version === renderVersion) showError(`Gagal memuat absensi: ${error.message}`);
         }
     }
 
-    dateInput.addEventListener('change', () => render().catch(error => showError(error.message)));
-    searchInput.addEventListener('input', () => render().catch(error => showError(error.message)));
-    try {
-        await render();
-    } catch (error) {
-        showError(`Gagal memuat absensi: ${error.message}`);
-    }
+    attendanceClass.addEventListener('change', () => {
+        searchInput.disabled = !attendanceClass.value;
+        searchInput.value = '';
+        render();
+    });
+    dateInput.addEventListener('change', render);
+    searchInput.addEventListener('input', render);
+    await render();
 })();
 </script>
 </body>
