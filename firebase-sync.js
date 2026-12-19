@@ -1,9 +1,7 @@
 // =========================================================
-// FILE: firebase-sync.js
-// Penghubung Otomatis Aplikasi SMPN 2 Ngamprah ke Firebase
+// FILE: firebase-sync.js (Real-Time + Notifikasi Status)
 // =========================================================
 
-// Konfigurasi Firebase SMPN 2 Ngamprah
 const firebaseConfig = {
   apiKey: "AIzaSyB_TQTFk5rkxz3R4g9BTHfhEBvMvoHe3mE",
   authDomain: "smpn2-ngamprah.firebaseapp.com",
@@ -14,7 +12,6 @@ const firebaseConfig = {
   measurementId: "G-36S3RE2CQ5"
 };
 
-// Daftar data (key localStorage) yang disinkronkan ke Cloud
 const SYNC_KEYS = [
   'dataSiswa',
   'dataGuru',
@@ -26,57 +23,70 @@ const SYNC_KEYS = [
   'userPasswords'
 ];
 
-// Inisialisasi Firebase Compat
 if (!firebase.apps.length) {
   firebase.initializeApp(firebaseConfig);
 }
 const db = firebase.firestore();
 
-// Simpan fungsi asli localStorage.setItem
 const originalSetItem = localStorage.setItem.bind(localStorage);
 
-// Setiap kali ada perubahan data di web, otomatis kirim ke Firebase
+// Kirim ke Firebase setiap kali localStorage.setItem dipanggil
 localStorage.setItem = function(key, value) {
-  originalSetItem(key, value); // Tetap simpan lokal agar cepat
+  originalSetItem(key, value);
   if (SYNC_KEYS.includes(key)) {
     try {
       const parsedValue = JSON.parse(value);
       db.collection('smpn2_ngamprah').doc(key).set({
         data: parsedValue,
         updatedAt: new Date().toISOString()
-      }).catch(err => console.error("Gagal kirim ke Firebase:", err));
+      }).then(() => {
+        console.log("✅ Berhasil terkirim:", key);
+      }).catch(err => {
+        alert("ERROR KIRIM FIREBASE (" + key + "): " + err.message);
+      });
     } catch (e) {
-      console.error("Format JSON tidak valid:", key);
+      alert("ERROR FORMAT DATA (" + key + "): " + e.message);
     }
   }
 };
 
-// Tarik data terbaru dari Firebase secara Real-Time saat halaman dibuka
-async function tarikDataAwalFirebase() {
+// Tarik data Real-Time dari Firebase
+db.collection('smpn2_ngamprah').onSnapshot(snapshot => {
   let adaPerubahan = false;
-  try {
-    const snapshot = await db.collection('smpn2_ngamprah').get();
-    snapshot.forEach(doc => {
-      const key = doc.id;
-      const cloudData = doc.data()?.data;
-      if (SYNC_KEYS.includes(key) && cloudData !== undefined) {
-        const cloudString = JSON.stringify(cloudData);
-        const localString = localStorage.getItem(key);
-        if (cloudString !== localString) {
-          originalSetItem(key, cloudString);
-          adaPerubahan = true;
-        }
+  snapshot.docChanges().forEach(change => {
+    const key = change.doc.id;
+    const cloudData = change.doc.data()?.data;
+    if (SYNC_KEYS.includes(key) && cloudData !== undefined) {
+      const cloudString = JSON.stringify(cloudData);
+      const localString = localStorage.getItem(key);
+      if (cloudString !== localString) {
+        originalSetItem(key, cloudString);
+        adaPerubahan = true;
       }
-    });
-
-    // Jika ada data baru dari Firebase, muat ulang tampilan 1x agar langsung sinkron
-    if (adaPerubahan && !sessionStorage.getItem('fb_synced_once')) {
-      sessionStorage.setItem('fb_synced_once', 'true');
-      window.location.reload();
     }
-  } catch (err) {
-    console.warn("Firebase belum siap atau offline:", err);
-  }
-}
+  });
 
-tarikDataAwalFirebase();
+  if (adaPerubahan) {
+    if (typeof renderTugas === 'function') {
+      if (typeof dataTugas !== 'undefined') dataTugas = JSON.parse(localStorage.getItem('dataTugas')) || [];
+      if (typeof muatDropdownFilter === 'function') muatDropdownFilter();
+      renderTugas();
+    } else if (typeof renderResume === 'function') {
+      if (typeof dataResume !== 'undefined') dataResume = JSON.parse(localStorage.getItem('dataResume')) || [];
+      if (typeof renderRooms === 'function') renderRooms();
+      renderResume();
+    } else if (typeof renderGuru === 'function') {
+      if (typeof dataGuru !== 'undefined') dataGuru = JSON.parse(localStorage.getItem('dataGuru')) || [];
+      renderGuru();
+    } else if (typeof renderSiswa === 'function') {
+      if (typeof dataSiswa !== 'undefined') dataSiswa = JSON.parse(localStorage.getItem('dataSiswa')) || [];
+      renderSiswa();
+    } else if (typeof muatDashboard === 'function') {
+      muatDashboard();
+    } else if (typeof renderTabel === 'function') {
+      renderTabel();
+    }
+  }
+}, err => {
+  alert("ERROR BACA FIREBASE: " + err.message);
+});
