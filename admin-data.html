@@ -151,10 +151,11 @@
         await batch.commit();
     }
 
-    async function syncLoginDirectory(automatic = false) {
+    async function syncLoginDirectory() {
         const button = document.getElementById('syncLoginDirectory');
         if (button.disabled) return;
         button.disabled = true;
+        notify('Menyinkronkan akun untuk pencarian login. Tunggu hingga selesai.', 'info');
         try {
             const [profiles, directory] = await Promise.all([
                 db.collection('portalUsers').get(),
@@ -163,12 +164,24 @@
             const currentEntries = new Map(directory.docs.map(doc => [doc.id, doc.data()]));
             const pending = [];
             const invalid = [];
+            let total = 0;
             profiles.docs.forEach(doc => {
-                if (!['guru', 'siswa', 'ortu'].includes(doc.data().role)) return;
+                const profile = doc.data();
+                if (!['guru', 'siswa', 'ortu'].includes(profile.role)) return;
+                total++;
                 try {
-                    const entry = window.portalAuth.loginDirectoryEntry(doc.data());
+                    let name = profile.name;
+                    if (profile.role === 'guru' || profile.role === 'siswa') {
+                        const identifier = String(profile.role === 'guru' ? profile.nip || '' : profile.nis || '');
+                        const record = state.records[profile.role].find(item =>
+                            item.accountUid === doc.id
+                            && String(profile.role === 'guru' ? item.nip : item.NIS) === identifier);
+                        const recordName = String(profile.role === 'guru' ? record?.nama || '' : record?.Nama || '').trim();
+                        if (recordName) name = recordName;
+                    }
+                    const entry = window.portalAuth.loginDirectoryEntry({ ...profile, name });
                     const current = currentEntries.get(doc.id);
-                    if (!current || Object.keys(entry).some(key => current[key] !== entry[key])) pending.push(doc.id);
+                    if (name !== profile.name || !current || Object.keys(entry).some(key => current[key] !== entry[key])) pending.push(doc.id);
                 } catch (error) {
                     invalid.push(doc.id);
                 }
@@ -182,18 +195,32 @@
                         entry: db.collection('loginDirectory').doc(uid)
                     }));
                     const snapshots = await Promise.all(refs.map(ref => transaction.get(ref.profile)));
+                    const records = await Promise.all(snapshots.map(snapshot => {
+                        if (!snapshot.exists) return null;
+                        const profile = snapshot.data();
+                        if (!['guru', 'siswa'].includes(profile.role)) return null;
+                        const identifier = String((profile.role === 'guru' ? profile.nip : profile.nis) || '');
+                        if (!/^[a-z0-9._-]+$/i.test(identifier)) return null;
+                        return transaction.get(db.collection(profile.role === 'guru' ? 'teachers' : 'students').doc(identifier));
+                    }));
                     let count = 0;
                     snapshots.forEach((snapshot, index) => {
                         if (!snapshot.exists || !['guru', 'siswa', 'ortu'].includes(snapshot.data().role)) return;
-                        transaction.set(refs[index].entry, window.portalAuth.loginDirectoryEntry(snapshot.data()));
+                        const profile = snapshot.data();
+                        const record = records[index];
+                        let name = profile.name;
+                        if (record?.exists && record.data().accountUid === ids[index]) {
+                            const recordName = String(profile.role === 'guru' ? record.data().nama || '' : record.data().Nama || '').trim();
+                            if (recordName) name = recordName;
+                        }
+                        if (name !== profile.name) transaction.update(refs[index].profile, { name });
+                        transaction.set(refs[index].entry, window.portalAuth.loginDirectoryEntry({ ...profile, name }));
                         count++;
                     });
                     return count;
                 });
             }
-            if (!automatic || updated || invalid.length) {
-                notify(`${updated} akun diperbarui untuk pencarian login.${invalid.length ? ` ${invalid.length} profil tidak lengkap: ${invalid.join(', ')}.` : ''}`, invalid.length ? 'warning' : 'success');
-            }
+            notify(`${total} akun ditemukan; ${updated} akun diperbarui untuk pencarian login.${invalid.length ? ` ${invalid.length} profil tidak lengkap: ${invalid.join(', ')}.` : ''}${!total ? ' Buat akun guru/siswa terlebih dahulu.' : ''}`, invalid.length ? 'warning' : 'success');
         } catch (error) {
             notify(`Sinkronisasi pencarian login gagal; sebagian akun mungkin sudah diperbarui: ${error.message}`);
         } finally {
@@ -728,7 +755,7 @@
         if (['guru', 'siswa', 'ortu'].includes(initialTab)) {
             document.querySelector(`#dataTabs [data-kind="${initialTab}"]`).click();
         }
-        await syncLoginDirectory(true);
+        await syncLoginDirectory();
     } catch (error) {
         notify(`Gagal memuat data: ${error.message}`);
     }
