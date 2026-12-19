@@ -43,6 +43,7 @@
             <div id="usernameWrap" class="mb-3 d-none">
                 <label for="username" id="labelUser" class="form-label fw-semibold">Username</label>
                 <input type="text" id="username" class="form-control" autocomplete="username">
+                <div id="loginSuggestions" class="list-group mt-1" aria-live="polite"></div>
                 <div id="hintUser" class="form-text"></div>
             </div>
             <div id="passwordWrap" class="mb-4 d-none">
@@ -55,7 +56,7 @@
         </form>
 
         <div class="mt-4 p-3 bg-light rounded small text-muted">
-            Guru menggunakan NIP, siswa menggunakan NIS, dan orang tua menggunakan username yang diberikan admin.
+            Ketik nama untuk memilih akun, atau masukkan NIP, NIS, atau username secara langsung.
         </div>
     </section>
 </main>
@@ -64,7 +65,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
 <script src="firebase-sync.js"></script>
-<script src="portal-auth.js?v=google-admin-1"></script>
+<script src="portal-auth.js?v=login-directory-1"></script>
 <script>
     const roleInput = document.getElementById('role');
     const usernameInput = document.getElementById('username');
@@ -73,10 +74,16 @@
     const hintUser = document.getElementById('hintUser');
     const formLogin = document.getElementById('formLogin');
     const alertError = document.getElementById('alertError');
+    const suggestions = document.getElementById('loginSuggestions');
+    let searchVersion = 0;
+    let searchTimer;
 
     function updateLoginLabel() {
         const role = roleInput.value;
         usernameInput.value = '';
+        searchVersion++;
+        clearTimeout(searchTimer);
+        suggestions.replaceChildren();
         passwordInput.value = '';
         const isAdmin = role === 'admin';
         document.getElementById('adminHint').classList.toggle('d-none', !isAdmin);
@@ -87,19 +94,54 @@
         passwordInput.required = !isAdmin;
         alertError.classList.add('d-none');
         if (role === 'guru') {
-            labelUser.innerText = 'NIP Guru';
-            usernameInput.placeholder = 'Masukkan NIP';
+            labelUser.innerText = 'Nama atau NIP Guru';
+            usernameInput.placeholder = 'Ketik nama atau NIP';
             hintUser.innerText = 'Sandi awal diberikan oleh admin dan wajib diganti saat login pertama.';
         } else if (role === 'siswa') {
-            labelUser.innerText = 'NIS Siswa';
-            usernameInput.placeholder = 'Masukkan NIS';
+            labelUser.innerText = 'Nama atau NIS Siswa';
+            usernameInput.placeholder = 'Ketik nama atau NIS';
             hintUser.innerText = 'Sandi awal diberikan oleh admin dan wajib diganti saat login pertama.';
         } else if (role === 'ortu') {
-            labelUser.innerText = 'Username Orang Tua';
-            usernameInput.placeholder = 'Masukkan username dari admin';
+            labelUser.innerText = 'Nama atau Username Orang Tua';
+            usernameInput.placeholder = 'Ketik nama atau username';
             hintUser.innerText = 'Gunakan akun yang ditautkan admin ke data anak.';
         }
     }
+
+    usernameInput.addEventListener('input', () => {
+        const version = ++searchVersion;
+        const role = roleInput.value;
+        const term = usernameInput.value.trim().toLowerCase();
+        clearTimeout(searchTimer);
+        suggestions.replaceChildren();
+        if (!term || role === 'admin') return;
+        searchTimer = setTimeout(async () => {
+            try {
+                const prefix = `${role}:${term}`;
+                const result = await window.portalAuth.db.collection('loginDirectory')
+                    .orderBy('searchKey').startAt(prefix).endAt(`${prefix}\uf8ff`).limit(20).get();
+                if (version !== searchVersion) return;
+                result.docs.forEach(doc => {
+                    const entry = doc.data();
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.className = 'list-group-item list-group-item-action';
+                    button.textContent = `${entry.name} (${entry.identifier})`;
+                    button.addEventListener('click', () => {
+                        usernameInput.value = entry.identifier;
+                        searchVersion++;
+                        suggestions.replaceChildren();
+                        passwordInput.focus();
+                    });
+                    suggestions.append(button);
+                });
+            } catch (error) {
+                if (version !== searchVersion) return;
+                alertError.innerText = `Pencarian nama gagal: ${error.message}. Anda tetap dapat memasukkan NIP/NIS atau username.`;
+                alertError.classList.remove('d-none');
+            }
+        }, 250);
+    });
 
     roleInput.addEventListener('change', updateLoginLabel);
     updateLoginLabel();
