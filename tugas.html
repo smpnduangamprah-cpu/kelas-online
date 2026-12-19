@@ -395,7 +395,8 @@
 
     document.getElementById('formTask').addEventListener('submit', async event => {
         event.preventDefault();
-        const button = event.currentTarget.querySelector('button[type="submit"]');
+        const form = event.currentTarget;
+        const button = form.querySelector('button[type="submit"]');
         const targetClasses = [...document.querySelectorAll('#targetClasses input:checked')].map(input => input.value);
         if (!targetClasses.length) {
             showStatus('Pilih setidaknya satu kelas sasaran.');
@@ -416,6 +417,7 @@
             return;
         }
         button.disabled = true;
+        let saved = false;
         try {
             const studentSnapshot = await db.collection('students').get();
             task.targetNis = studentSnapshot.docs
@@ -423,11 +425,14 @@
                 .map(doc => doc.id);
             if (!task.targetNis.length) throw new Error('Tidak ada siswa pada kelas yang dipilih. Perbarui data rombel.');
             await db.collection('assignments').add(task);
-            event.currentTarget.reset();
+            saved = true;
+            form.reset();
             await loadData();
             showStatus('Tugas berhasil dipublikasikan.', 'success');
         } catch (error) {
-            showStatus(`Tugas gagal disimpan: ${error.message}`);
+            showStatus(saved
+                ? `Tugas tersimpan, tetapi tampilan gagal diperbarui: ${error.message}. Muat ulang halaman; jangan kirim ulang tugas.`
+                : `Tugas gagal disimpan: ${error.message}`);
         } finally {
             button.disabled = false;
         }
