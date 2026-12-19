@@ -34,6 +34,23 @@
                 </div>
             </div>
             <div id="status" class="alert d-none" role="status"></div>
+            <section id="recapPanel" class="card border-0 shadow-sm mb-4 d-none">
+                <div class="card-header bg-white fw-bold">Rekap absensi per rombel</div>
+                <div class="card-body">
+                    <form id="recapForm" class="row g-2 align-items-end">
+                        <div class="col-md-3"><label for="recapClass" class="form-label">Rombel</label><select id="recapClass" class="form-select" required><option value="">Pilih rombel</option></select></div>
+                        <div class="col-md-3"><label for="recapPeriod" class="form-label">Periode</label><select id="recapPeriod" class="form-select"><option value="week">Mingguan (Senin–Minggu)</option><option value="month">Bulanan</option><option value="semester">Semester</option></select></div>
+                        <div class="col-md-3"><label for="recapDate" class="form-label">Tanggal acuan</label><input id="recapDate" type="date" class="form-control" required></div>
+                        <div class="col-md-3"><button class="btn btn-primary" type="submit">Tampilkan rekap</button></div>
+                    </form>
+                    <p class="small text-muted mt-3 mb-2">Semester Juli–Desember atau Januari–Juni mengikuti tanggal acuan. Hanya catatan yang tersimpan dihitung; hari kosong bukan otomatis alpa. Rombel mengikuti data siswa saat ini.</p>
+                    <div id="recapStatus" class="small mb-2" role="status"></div>
+                    <div class="table-responsive"><table class="table table-sm table-striped">
+                        <thead><tr><th>NIS</th><th>Nama</th><th>Hadir</th><th>Sakit</th><th>Izin</th><th>Alpa</th><th>Belum Hadir</th></tr></thead>
+                        <tbody id="recapRows"></tbody>
+                    </table></div>
+                </div>
+            </section>
             <div class="card border-0 shadow-sm">
                 <div class="table-responsive">
                     <table class="table table-hover align-middle mb-0">
@@ -85,6 +102,93 @@
     document.getElementById('editHeader').classList.toggle('d-none', !canEdit);
     if (role === 'siswa') searchInput.classList.add('d-none');
     if (role === 'ortu') searchInput.placeholder = 'Cari nama anak atau NIS';
+
+    if (role === 'admin') {
+        const panel = document.getElementById('recapPanel');
+        const classInput = document.getElementById('recapClass');
+        const recapDate = document.getElementById('recapDate');
+        const recapStatus = document.getElementById('recapStatus');
+        const recapRows = document.getElementById('recapRows');
+        panel.classList.remove('d-none');
+        recapDate.value = dateInput.value;
+
+        function formatDate(date) {
+            return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+        }
+
+        function recapRange(value, period) {
+            const [year, month, day] = value.split('-').map(Number);
+            const date = new Date(year, month - 1, day);
+            if (Number.isNaN(date.getTime()) || formatDate(date) !== value) throw new Error('Tanggal acuan tidak valid.');
+            let start, end;
+            if (period === 'week') {
+                start = new Date(year, month - 1, day - ((date.getDay() + 6) % 7));
+                end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6);
+            } else if (period === 'month') {
+                start = new Date(year, month - 1, 1);
+                end = new Date(year, month, 0);
+            } else {
+                start = new Date(year, month <= 6 ? 0 : 6, 1);
+                end = new Date(year, month <= 6 ? 6 : 12, 0);
+            }
+            return [formatDate(start), formatDate(end)];
+        }
+
+        try {
+            const students = await getStudents();
+            [...new Set(students.map(student => String(student.Kelas || '').trim()).filter(Boolean))]
+                .sort((a, b) => a.localeCompare(b, 'id', { numeric: true }))
+                .forEach(name => {
+                    const option = document.createElement('option');
+                    option.value = name;
+                    option.textContent = name;
+                    classInput.append(option);
+                });
+        } catch (error) {
+            recapStatus.textContent = `Gagal memuat rombel: ${error.message}`;
+        }
+
+        document.getElementById('recapForm').addEventListener('submit', async event => {
+            event.preventDefault();
+            const button = event.currentTarget.querySelector('button');
+            button.disabled = true;
+            recapRows.replaceChildren();
+            try {
+                const [start, end] = recapRange(recapDate.value, document.getElementById('recapPeriod').value);
+                const [students, snapshot] = await Promise.all([
+                    getStudents(),
+                    db.collection('attendance').where('date', '>=', start).where('date', '<=', end).get()
+                ]);
+                const selectedStudents = students.filter(student => String(student.Kelas || '').trim() === classInput.value);
+                const counts = new Map(selectedStudents.map(student => [String(student.NIS), {
+                    'Hadir': 0, 'Sakit': 0, 'Izin': 0, 'Alpa': 0, 'Belum Hadir': 0
+                }]));
+                const seen = new Set();
+                for (const doc of snapshot.docs) {
+                    const record = doc.data();
+                    const nis = String(record.nis || '');
+                    if (!counts.has(nis)) continue;
+                    const key = `${record.date}|${nis}`;
+                    if (seen.has(key)) throw new Error(`Terdapat catatan ganda untuk NIS ${nis} tanggal ${record.date}. Periksa data sebelum merekap.`);
+                    seen.add(key);
+                    if (!Object.prototype.hasOwnProperty.call(counts.get(nis), record.status)) throw new Error(`Status absensi tidak dikenal untuk NIS ${nis} tanggal ${record.date}: ${record.status}`);
+                    counts.get(nis)[record.status]++;
+                }
+                selectedStudents.sort((a, b) => String(a.Nama || '').localeCompare(String(b.Nama || ''), 'id'));
+                selectedStudents.forEach(student => {
+                    const row = recapRows.insertRow();
+                    const count = counts.get(String(student.NIS));
+                    [student.NIS, student.Nama, count.Hadir, count.Sakit, count.Izin, count.Alpa, count['Belum Hadir']]
+                        .forEach(value => { row.insertCell().textContent = String(value ?? ''); });
+                });
+                recapStatus.textContent = `Rombel ${classInput.value}: ${start} s.d. ${end} (${selectedStudents.length} siswa).`;
+            } catch (error) {
+                recapStatus.textContent = `Gagal membuat rekap: ${error.message}`;
+            } finally {
+                button.disabled = false;
+            }
+        });
+    }
 
     function showError(message) {
         if (!message) {
