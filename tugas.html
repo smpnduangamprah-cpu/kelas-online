@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tugas & Pengumpulan - SMPN 2 Ngamprah</title>
+    <link rel="icon" type="image/png" href="icon.png">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+    <style>
+        body { background-color: #f4f7f6; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        .sidebar { min-height: 100vh; background-color: #0d47a1; color: white; }
+        .sidebar a { color: #e3f2fd; text-decoration: none; display: block; padding: 10px 16px; border-radius: 5px; margin-bottom: 4px; font-size: 0.9rem; }
+        .sidebar a:hover, .sidebar a.active { background-color: #1565c0; color: white; font-weight: bold; }
+        .logo-sidebar { width: 52px; height: 52px; object-fit: contain; }
+        .rombel-box { max-height: 120px; overflow-y: auto; background: #f8f9fa; border: 1px solid #dee2e6; border-radius: 6px; padding: 8px 12px; }
+    </style>
+</head>
+<body>
+
+<div class="container-fluid">
+    <div class="row">
+        <!-- Sidebar -->
+        <nav class="col-md-3 col-lg-2 d-md-block sidebar p-3 d-flex flex-column justify-content-between">
+            <div>
+                <div class="text-center mb-3">
+                    <img src="icon.png" alt="Logo" class="logo-sidebar mb-2">
+                    <h6 class="mt-1 fw-bold mb-0">SMPN 2 Ngamprah</h6>
+                    <small class="badge bg-warning text-dark mt-1" id="badgeRole">Role</small>
+                </div>
+                <a href="index.html"><i class="bi bi-speedometer2 me-2"></i> Dashboard</a>
+                <a href="tugas.html" class="active"><i class="bi bi-journal-text me-2"></i> Tugas & Materi</a>
+                <a href="absensi.html"><i class="bi bi-calendar-check me-2"></i> Absensi & Ortu</a>
+                <a href="kelas.html"><i class="bi bi-camera-video me-2"></i> Kelas Online & Resume</a>
+                <a href="siswa.html" class="menu-guru"><i class="bi bi-people me-2"></i> Data Siswa (Excel)</a>
+                <a href="guru.html" class="menu-guru"><i class="bi bi-person-badge me-2"></i> Data Guru & Mapel</a>
+            </div>
+            <div class="mt-4 pt-3 border-top border-light border-opacity-25">
+                <a href="#" onclick="logout()" class="text-warning fw-bold"><i class="bi bi-box-arrow-left me-2"></i> Keluar (Logout)</a>
+            </div>
+        </nav>
+
+        <!-- Konten Utama -->
+        <main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 py-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+                <div>
+                    <h3 class="mb-0 fw-bold">Manajemen Tugas & Pengumpulan</h3>
+                    <small class="text-muted" id="infoUserAktif"></small>
+                </div>
+            </div>
+
+            <!-- Form Buat Tugas (Khusus Guru) -->
+            <div class="card shadow-sm border-0 mb-4 menu-guru">
+                <div class="card-header bg-primary text-white fw-bold">
+                    <i class="bi bi-plus-circle"></i> Panel Guru: Buat Tugas Baru
+                </div>
+                <div class="card-body">
+                    <form id="formTugas">
+                        <div class="row g-3">
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold">Sasaran Mata Pelajaran</label>
+                                <input list="listMapelGuru" id="mapel" class="form-control form-control-sm" placeholder="Pilih atau ketik mapel..." required>
+                                <datalist id="listMapelGuru"></datalist>
+                                <small class="text-muted" style="font-size: 11px;">*Menampilkan mapel yang Anda ampu & seluruh mapel.</small>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold">Judul Tugas</label>
+                                <input type="text" id="judulTugas" class="form-control form-control-sm" placeholder="Contoh: Latihan Aljabar Hal 12" required>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold">Tenggat Waktu (Deadline)</label>
+                                <input type="date" id="deadline" class="form-control form-control-sm" required>
+                            </div>
+
+                            <!-- Sasaran Rombel -->
+                            <div class="col-12">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <label class="form-label small fw-bold mb-0">Sasaran Rombel / Kelas <span class="text-danger">*</span></label>
+                                    <div>
+                                        <button type="button" class="btn btn-link btn-sm p-0 me-2 text-decoration-none" onclick="pilihSemuaRombel(true)">Pilih Semua</button>
+                                        <button type="button" class="btn btn-link btn-sm p-0 text-danger text-decoration-none" onclick="pilihSemuaRombel(false)">Hapus Pilihan</button>
+                                    </div>
+                                </div>
+                                <div class="rombel-box d-flex flex-wrap gap-3" id="wadahCheckboxRombel">
+                                    <!-- Checkbox rombel akan dimuat di sini -->
+                                </div>
+                                <small class="text-muted" style="font-size: 11px;">*Centang satu atau beberapa rombel yang menjadi sasaran tugas ini.</small>
+                            </div>
+
+                            <div class="col-12">
+                                <label class="form-label small fw-bold">Instruksi Tugas</label>
+                                <textarea id="deskripsi" class="form-control form-control-sm" rows="2" placeholder="Tuliskan detail tugas atau link soal..." required></textarea>
+                            </div>
+                            <div class="col-12">
+                                <button type="submit" class="btn btn-primary btn-sm px-4 fw-bold">
+                                    <i class="bi bi-send me-1"></i> Publikasikan Tugas
+                                </button>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Bar Filter Daftar Tugas -->
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+                <h5 class="mb-0 fw-bold">Daftar Tugas</h5>
+                <div class="d-flex gap-2 align-items-center">
+                    <select id="filterMapelList" class="form-select form-select-sm" style="max-width: 180px;" onchange="renderTugas()">
+                        <option value="">Semua Mapel</option>
+                    </select>
+                    <select id="filterRombelList" class="form-select form-select-sm menu-guru" style="max-width: 160px;" onchange="renderTugas()">
+                        <option value="">Semua Rombel</option>
+                    </select>
+                </div>
+            </div>
+
+            <div id="listTugas" class="row g-3"></div>
+        </main>
+    </div>
+</div>
+
+<!-- Modal Pengumpulan Tugas untuk Siswa -->
+<div class="modal fade" id="modalKumpul" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-success text-white">
+                <h5 class="modal-title"><i class="bi bi-upload me-1"></i> Kumpulkan Tugas</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="formKumpul">
+                    <input type="hidden" id="indexTugasKumpul">
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Nama Lengkap Siswa</label>
+                        <input type="text" id="namaSiswaKumpul" class="form-control form-control-sm" readonly>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Rombel / Kelas</label>
+                        <input type="text" id="kelasSiswaKumpul" class="form-control form-control-sm" readonly>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Link Jawaban (Google Drive / Dokumen)</label>
+                        <input type="url" id="linkJawaban" class="form-control form-control-sm" placeholder="https://drive.google.com/..." required>
+                    </div>
+                    <button type="submit" class="btn btn-success w-100 fw-bold">Kirim Tugas</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Library Firebase -->
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+<!-- File Penghubung Kita -->
+<script src="firebase-sync.js"></script>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    const userRole = localStorage.getItem('userRole');
+    const userName = localStorage.getItem('userName');
+    const userId = localStorage.getItem('userId');
+
+    if (!userRole) window.location.href = 'login.html';
+    document.getElementById('badgeRole').innerText = userRole.toUpperCase();
+
+    if (userRole !== 'guru') {
+        document.querySelectorAll('.menu-guru').forEach(el => el.style.display = 'none');
+    }
+
+    function logout() {
+        localStorage.removeItem('userRole');
+        localStorage.removeItem('userName');
+        localStorage.removeItem('userId');
+        window.location.href = 'login.html';
+    }
+
+    const dataGuru = JSON.parse(localStorage.getItem('dataGuru')) || [];
+    const dataSiswa = JSON.parse(localStorage.getItem('dataSiswa')) || [];
+    let dataTugas = JSON.parse(localStorage.getItem('dataTugas')) || [];
+
+    // Deteksi kelas siswa yang sedang login
+    let kelasSiswaAktif = '';
+    if (userRole === 'siswa') {
+        const s = dataSiswa.find(item => String(item.NIS) === String(userId));
+        kelasSiswaAktif = s ? String(s.Kelas || '').trim() : '';
+        document.getElementById('infoUserAktif').innerText = kelasSiswaAktif
+            ? `Menampilkan tugas khusus untuk rombel Anda: Kelas ${kelasSiswaAktif}`
+            : `Menampilkan seluruh tugas yang tersedia`;
+    } else {
+        document.getElementById('infoUserAktif').innerText = `Login sebagai: ${userName}`;
+    }
+
+    // 1. Kumpulkan daftar Mapel (prioritaskan mapel yang diampu guru yang sedang login)
+    const guruAktifRows = dataGuru.filter(g => String(g.nip) === String(userId));
+    const mapelGuruAktif = guruAktifRows.flatMap(g =>
+        String(g.mapel || '').split(',').map(m => m.trim()).filter(Boolean)
+    );
+    const semuaMapel = [...new Set([
+        ...mapelGuruAktif,
+        ...dataGuru.flatMap(g => String(g.mapel || '').split(',').map(m => m.trim()).filter(Boolean))
+    ])];
+
+    const datalistMapel = document.getElementById('listMapelGuru');
+    semuaMapel.forEach(m => {
+        datalistMapel.innerHTML += `<option value="${m}">`;
+    });
+
+    // 2. Kumpulkan daftar Rombel dari Data Guru + Data Siswa
+    const rombelGuruAktif = guruAktifRows.flatMap(g =>
+        String(g.kelas || '').split(',').map(k => k.trim()).filter(Boolean)
+    );
+    const semuaRombel = [...new Set([
+        ...rombelGuruAktif,
+        ...dataGuru.flatMap(g => String(g.kelas || '').split(',').map(k => k.trim()).filter(Boolean)),
+        ...dataSiswa.map(s => String(s.Kelas || '').trim()).filter(Boolean)
+    ])].sort((a, b) => a.localeCompare(b, 'id', { numeric: true }));
+
+    // Tampilkan Checkbox Sasaran Rombel
+    const wadahRombel = document.getElementById('wadahCheckboxRombel');
+    if (semuaRombel.length === 0) {
+        wadahRombel.innerHTML = `<span class="small text-muted">Belum ada data rombel. Tambahkan di menu <b>Data Siswa</b> atau <b>Data Guru</b> (default: Semua Rombel).</span>`;
+    } else {
+        semuaRombel.forEach((r, i) => {
+            const isAutoCheck = rombelGuruAktif.includes(r) ? 'checked' : '';
+            wadahRombel.innerHTML += `
+                <div class="form-check form-check-inline m-0">
+                    <input class="form-check-input cb-rombel" type="checkbox" id="rb_${i}" value="${r}" ${isAutoCheck}>
+                    <label class="form-check-label small" for="rb_${i}">${r}</label>
+                </div>
+            `;
+        });
+    }
+
+    function pilihSemuaRombel(status) {
+        document.querySelectorAll('.cb-rombel').forEach(cb => cb.checked = status);
+    }
+
+    // 3. Isi dropdown filter di atas daftar tugas
+    function muatDropdownFilter() {
+        const fMapel = document.getElementById('filterMapelList');
+        const mapelTersedia = [...new Set(dataTugas.map(t => t.mapel).filter(Boolean))].sort();
+        fMapel.innerHTML = '<option value="">Semua Mapel</option>';
+        mapelTersedia.forEach(m => fMapel.innerHTML += `<option value="${m}">${m}</option>`);
+
+        const fRombel = document.getElementById('filterRombelList');
+        fRombel.innerHTML = '<option value="">Semua Rombel</option>';
+        semuaRombel.forEach(r => fRombel.innerHTML += `<option value="${r}">${r}</option>`);
+    }
+
+    function renderTugas() {
+        const container = document.getElementById('listTugas');
+        const filterMapel = document.getElementById('filterMapelList').value;
+        const filterRombel = document.getElementById('filterRombelList').value;
+
+        container.innerHTML = '';
+
+        const listTampil = dataTugas
+            .map((t, indexAsli) => ({ ...t, indexAsli }))
+            .filter(t => {
+                const targetRombel = Array.isArray(t.rombel) ? t.rombel : (t.rombel ? [t.rombel] : []);
+                const cocokMapel = !filterMapel || t.mapel === filterMapel;
+
+                if (userRole === 'siswa') {
+                    // Siswa hanya melihat tugas yang ditujukan untuk rombelnya atau Semua Rombel
+                    const cocokSiswa = targetRombel.length === 0 || targetRombel.includes('Semua Rombel') || !kelasSiswaAktif || targetRombel.includes(kelasSiswaAktif);
+                    return cocokMapel && cocokSiswa;
+                } else {
+                    const cocokRombel = !filterRombel || targetRombel.length === 0 || targetRombel.includes('Semua Rombel') || targetRombel.includes(filterRombel);
+                    return cocokMapel && cocokRombel;
+                }
+            });
+
+        if (listTampil.length === 0) {
+            container.innerHTML = '<div class="col-12"><div class="alert alert-info mb-0">Belum ada tugas yang sesuai dengan sasaran mapel/rombel Anda.</div></div>';
+            return;
+        }
+
+        listTampil.forEach(tugas => {
+            const targetRombel = Array.isArray(tugas.rombel) && tugas.rombel.length > 0
+                ? tugas.rombel
+                : ['Semua Rombel'];
+
+            const badgeRombelHTML = targetRombel.map(r => `<span class="badge bg-secondary me-1">${r}</span>`).join('');
+
+            const pengumpulanHTML = (tugas.pengumpulan || []).map(p =>
+                `<li class="list-group-item d-flex justify-content-between align-items-center small">
+                    <span><i class="bi bi-check-circle-fill text-success"></i> ${p.nama} ${p.kelas ? `<small class="text-muted">(${p.kelas})</small>` : ''}</span>
+                    ${userRole === 'guru' || p.nama === userName ? `<a href="${p.link}" target="_blank" class="btn btn-sm btn-outline-primary py-0">Lihat Jawaban</a>` : `<span class="badge bg-success">Selesai</span>`}
+                </li>`
+            ).join('');
+
+            const tombolHapus = userRole === 'guru' ? `<button class="btn btn-sm btn-outline-danger float-end" onclick="hapusTugas(${tugas.indexAsli})"><i class="bi bi-trash"></i></button>` : '';
+            const tombolKumpul = userRole === 'siswa' ? `<button class="btn btn-sm btn-success" onclick="bukaModal(${tugas.indexAsli})"><i class="bi bi-upload"></i> Kumpulkan Tugas</button>` : '';
+
+            container.innerHTML += `
+                <div class="col-md-6">
+                    <div class="card shadow-sm h-100 border-0">
+                        <div class="card-body">
+                            <div class="d-flex flex-wrap justify-content-between align-items-start gap-1 mb-2">
+                                <div>
+                                    <span class="badge bg-info text-dark">${tugas.mapel}</span>
+                                    <small class="text-muted ms-1">Oleh: <b>${tugas.guru || '-'}</b></small>
+                                </div>
+                                <div>${badgeRombelHTML}</div>
+                            </div>
+                            <h5 class="card-title fw-bold mb-1">${tugas.judul}</h5>
+                            <p class="card-text text-muted small mb-2">${tugas.deskripsi}</p>
+                            <p class="small text-danger mb-3"><i class="bi bi-clock"></i> Deadline: <b>${tugas.deadline}</b></p>
+                            ${tombolKumpul}
+                            ${tombolHapus}
+                        </div>
+                        <div class="card-footer bg-white">
+                            <small class="fw-bold d-block mb-1">Sudah Mengumpulkan (${(tugas.pengumpulan || []).length}):</small>
+                            <ul class="list-group list-group-flush">${pengumpulanHTML || '<li class="list-group-item small text-muted px-0">Belum ada yang mengumpulkan.</li>'}</ul>
+                        </div>
+                    </div>
+                </div>
+            `;
+        });
+    }
+
+    document.getElementById('formTugas').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const rombelTerpilih = Array.from(document.querySelectorAll('.cb-rombel:checked')).map(cb => cb.value);
+
+        if (semuaRombel.length > 0 && rombelTerpilih.length === 0) {
+            alert('Silakan pilih minimal satu rombel sasaran tugas.');
+            return;
+        }
+
+        const now = new Date();
+        const tglBuat = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+        dataTugas.unshift({
+            mapel: document.getElementById('mapel').value.trim(),
+            rombel: rombelTerpilih.length > 0 ? rombelTerpilih : ['Semua Rombel'],
+            judul: document.getElementById('judulTugas').value.trim(),
+            deadline: document.getElementById('deadline').value,
+            deskripsi: document.getElementById('deskripsi').value.trim(),
+            guru: userName,
+            tanggalBuat: tglBuat,
+            pengumpulan: []
+        });
+
+        localStorage.setItem('dataTugas', JSON.stringify(dataTugas));
+        e.target.reset();
+        muatDropdownFilter();
+        renderTugas();
+    });
+
+    function bukaModal(index) {
+        document.getElementById('indexTugasKumpul').value = index;
+        document.getElementById('namaSiswaKumpul').value = userName;
+        document.getElementById('kelasSiswaKumpul').value = kelasSiswaAktif || '-';
+        new bootstrap.Modal(document.getElementById('modalKumpul')).show();
+    }
+
+    document.getElementById('formKumpul').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const idx = document.getElementById('indexTugasKumpul').value;
+        const nama = document.getElementById('namaSiswaKumpul').value;
+        const kelas = document.getElementById('kelasSiswaKumpul').value;
+        const link = document.getElementById('linkJawaban').value;
+
+        if (!dataTugas[idx].pengumpulan) dataTugas[idx].pengumpulan = [];
+        dataTugas[idx].pengumpulan.push({ nama, kelas, link });
+
+        localStorage.setItem('dataTugas', JSON.stringify(dataTugas));
+        bootstrap.Modal.getInstance(document.getElementById('modalKumpul')).hide();
+        e.target.reset();
+        renderTugas();
+    });
+
+    function hapusTugas(index) {
+        if (confirm('Yakin ingin menghapus tugas ini?')) {
+            dataTugas.splice(index, 1);
+            localStorage.setItem('dataTugas', JSON.stringify(dataTugas));
+            muatDropdownFilter();
+            renderTugas();
+        }
+    }
+
+    muatDropdownFilter();
+    renderTugas();
+</script>
+</body>
+</html>

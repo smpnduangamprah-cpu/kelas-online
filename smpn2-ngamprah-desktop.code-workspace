@@ -1,0 +1,13 @@
+{
+	"folders": [
+		{
+			"path": "../smpn2-ngamprah-desktop"
+		},
+		{
+			"path": "."
+		}
+	],
+	"settings": {
+		"liveServer.settings.multiRootWorkspaceName": "Kelas onnline 2 ngamprah"
+	}
+}

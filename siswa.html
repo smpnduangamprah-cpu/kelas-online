@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Data Siswa (Upload Excel) - SMPN 2 Ngamprah</title>
+    <link rel="icon" type="image/png" href="icon.png">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+    <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+    <style>
+        body { background-color: #f4f7f6; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        .sidebar { min-height: 100vh; background-color: #0d47a1; color: white; }
+        .sidebar a { color: #e3f2fd; text-decoration: none; display: block; padding: 10px 16px; border-radius: 5px; margin-bottom: 4px; font-size: 0.9rem; }
+        .sidebar a:hover, .sidebar a.active { background-color: #1565c0; color: white; font-weight: bold; }
+        .logo-sidebar { width: 52px; height: 52px; object-fit: contain; }
+
+        /* Styling Tabel Kompak agar 46+ siswa mudah dilihat sekaligus */
+        .tabel-wadah { max-height: 68vh; overflow-y: auto; border: 1px solid #dee2e6; border-radius: 6px; }
+        .tabel-siswa thead th { position: sticky; top: 0; background-color: #cfe2ff; z-index: 2; }
+        .mode-normal { font-size: 0.875rem; }
+        .mode-kompak { font-size: 0.78rem; }
+        .mode-kompak td, .mode-kompak th { padding: 3px 8px !important; }
+        .mode-mini { font-size: 0.68rem; line-height: 1.15; }
+        .mode-mini td, .mode-mini th { padding: 2px 6px !important; }
+    </style>
+</head>
+<body>
+
+<div class="container-fluid">
+    <div class="row">
+        <!-- Sidebar -->
+        <nav class="col-md-3 col-lg-2 d-md-block sidebar p-3 d-flex flex-column justify-content-between">
+            <div>
+                <div class="text-center mb-3">
+                    <img src="icon.png" alt="Logo" class="logo-sidebar mb-2">
+                    <h6 class="mt-1 fw-bold mb-0">SMPN 2 Ngamprah</h6>
+                    <small class="badge bg-warning text-dark mt-1" id="badgeRole">Role</small>
+                </div>
+                <a href="index.html"><i class="bi bi-speedometer2 me-2"></i> Dashboard</a>
+                <a href="tugas.html"><i class="bi bi-journal-text me-2"></i> Tugas & Materi</a>
+                <a href="absensi.html"><i class="bi bi-calendar-check me-2"></i> Absensi & Ortu</a>
+                <a href="kelas.html"><i class="bi bi-camera-video me-2"></i> Kelas Online & Resume</a>
+                <a href="siswa.html" class="active"><i class="bi bi-people me-2"></i> Data Siswa (Excel)</a>
+                <a href="guru.html"><i class="bi bi-person-badge me-2"></i> Data Guru & Mapel</a>
+            </div>
+            <div class="mt-4 pt-3 border-top border-light border-opacity-25">
+                <a href="#" onclick="logout()" class="text-warning fw-bold"><i class="bi bi-box-arrow-left me-2"></i> Keluar (Logout)</a>
+            </div>
+        </nav>
+
+        <!-- Konten Utama -->
+        <main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 py-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+                <h4 class="mb-0 fw-bold">Database Siswa (Upload Excel)</h4>
+                <!-- Kontrol Skala / Kerapatan Tabel -->
+                <div class="btn-group btn-group-sm" role="group" aria-label="Ukuran Tampilan">
+                    <span class="btn btn-light border disabled fw-bold text-dark"><i class="bi bi-zoom-out"></i> Tampilan:</span>
+                    <button type="button" class="btn btn-outline-primary" onclick="ubahUkuranTabel('mode-normal', this)">Normal</button>
+                    <button type="button" class="btn btn-primary active" onclick="ubahUkuranTabel('mode-kompak', this)">Kompak</button>
+                    <button type="button" class="btn btn-outline-primary" onclick="ubahUkuranTabel('mode-mini', this)">Sangat Kecil (100%)</button>
+                </div>
+            </div>
+
+            <!-- Panel Upload Excel (Ringkas) -->
+            <div class="card shadow-sm border-0 mb-3">
+                <div class="card-body py-2 px-3">
+                    <div class="d-flex flex-column flex-lg-row gap-2 align-items-lg-center justify-content-between">
+                        <div class="small">
+                            <i class="bi bi-file-earmark-excel text-success fs-6"></i> <b>Import Excel:</b> Kolom wajib <code>NIS</code>, <code>Nama</code>, <code>Kelas</code> (cth: 7A, 8B, 9C).
+                        </div>
+                        <div class="d-flex flex-wrap gap-2 align-items-center">
+                            <input type="file" id="uploadExcel" class="form-control form-control-sm" accept=".xlsx, .xls, .csv" style="max-width: 240px;">
+                            <button class="btn btn-sm btn-success" onclick="downloadTemplate()">
+                                <i class="bi bi-download"></i> Template Excel
+                            </button>
+                            <button class="btn btn-sm btn-outline-danger" onclick="hapusSemuaSiswa()">
+                                <i class="bi bi-trash"></i> Kosongkan
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Panel Filter Tingkat & Rombel -->
+            <div class="card shadow-sm border-0 mb-3">
+                <div class="card-body py-2 px-3">
+                    <div class="row g-2 align-items-end">
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold mb-1"><i class="bi bi-layers"></i> Pilih Tingkat</label>
+                            <select id="filterTingkat" class="form-select form-select-sm" onchange="saatTingkatBerubah()">
+                                <option value="">Semua Tingkat (7, 8, 9)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold mb-1"><i class="bi bi-door-open"></i> Pilih Rombel</label>
+                            <select id="filterRombel" class="form-select form-select-sm" onchange="renderSiswa()">
+                                <option value="">Semua Rombel</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold mb-1"><i class="bi bi-search"></i> Cari Nama / NIS</label>
+                            <input type="text" id="cariSiswa" class="form-control form-control-sm" placeholder="Ketik nama atau NIS siswa..." oninput="renderSiswa()">
+                        </div>
+                        <div class="col-md-2">
+                            <button class="btn btn-sm btn-outline-secondary w-100" onclick="resetFilter()">
+                                <i class="bi bi-arrow-counterclockwise"></i> Reset
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tabel Data Siswa -->
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-white py-2 d-flex justify-content-between align-items-center">
+                    <span class="small fw-bold">
+                        Menampilkan <span id="jumlahTampil" class="badge bg-primary">0</span> dari <span id="jumlahTotal">0</span> Siswa
+                    </span>
+                    <span class="small text-muted" id="infoRombelAktif">Semua Data</span>
+                </div>
+                <div class="card-body p-2">
+                    <div class="tabel-wadah">
+                        <table id="tabelUtama" class="table table-sm table-striped table-hover table-bordered tabel-siswa mode-kompak mb-0">
+                            <thead>
+                                <tr>
+                                    <th style="width: 45px;" class="text-center">No</th>
+                                    <th style="width: 130px;">NIS (Username)</th>
+                                    <th>Nama Lengkap</th>
+                                    <th style="width: 100px;" class="text-center">Tingkat</th>
+                                    <th style="width: 100px;" class="text-center">Rombel</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tabelSiswa"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+</div>
+
+<!-- Library Firebase -->
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+<!-- File Penghubung Kita -->
+<script src="firebase-sync.js"></script>
+<script>
+    const userRole = localStorage.getItem('userRole');
+    if (!userRole) {
+        window.location.href = 'login.html';
+    } else if (userRole !== 'guru') {
+        alert('Akses ditolak! Halaman ini khusus untuk Guru.');
+        window.location.href = 'index.html';
+    }
+    document.getElementById('badgeRole').innerText = userRole.toUpperCase();
+
+    function logout() {
+        localStorage.removeItem('userRole');
+        localStorage.removeItem('userName');
+        localStorage.removeItem('userId');
+        window.location.href = 'login.html';
+    }
+
+    let dataSiswa = JSON.parse(localStorage.getItem('dataSiswa')) || [];
+
+    // Fungsi deteksi tingkat dari teks Kelas (contoh: "7A" -> "7", "VIII-B" -> "8", "9 C" -> "9")
+    function ekstrakTingkat(kelasStr) {
+        const teks = String(kelasStr || '').trim().toUpperCase();
+        if (/^9|IX/.test(teks)) return '9';
+        if (/^8|VIII/.test(teks)) return '8';
+        if (/^7|VII/.test(teks)) return '7';
+        const angka = teks.match(/^\d+/);
+        return angka ? angka[0] : 'Lainnya';
+    }
+
+    // Mengisi dropdown Tingkat berdasarkan data Excel yang ada
+    function muatDropdownTingkat() {
+        const selectTingkat = document.getElementById('filterTingkat');
+        const nilaiLama = selectTingkat.value;
+        const daftarTingkat = [...new Set(dataSiswa.map(s => ekstrakTingkat(s.Kelas)))].sort();
+
+        selectTingkat.innerHTML = '<option value="">Semua Tingkat</option>';
+        daftarTingkat.forEach(t => {
+            const label = t === 'Lainnya' ? 'Tingkat Lainnya' : `Kelas ${t}`;
+            selectTingkat.innerHTML += `<option value="${t}">${label}</option>`;
+        });
+
+        if (daftarTingkat.includes(nilaiLama)) selectTingkat.value = nilaiLama;
+        muatDropdownRombel();
+    }
+
+    // Mengisi dropdown Rombel sesuai Tingkat yang dipilih
+    function muatDropdownRombel() {
+        const tingkatAktif = document.getElementById('filterTingkat').value;
+        const selectRombel = document.getElementById('filterRombel');
+        const nilaiLama = selectRombel.value;
+
+        const siswaTerfilter = tingkatAktif
+            ? dataSiswa.filter(s => ekstrakTingkat(s.Kelas) === tingkatAktif)
+            : dataSiswa;
+
+        const daftarRombel = [...new Set(siswaTerfilter.map(s => String(s.Kelas || '').trim()))]
+            .filter(r => r !== '')
+            .sort((a, b) => a.localeCompare(b, 'id', { numeric: true }));
+
+        selectRombel.innerHTML = '<option value="">Semua Rombel</option>';
+        daftarRombel.forEach(r => {
+            selectRombel.innerHTML += `<option value="${r}">${r}</option>`;
+        });
+
+        if (daftarRombel.includes(nilaiLama)) selectRombel.value = nilaiLama;
+    }
+
+    function saatTingkatBerubah() {
+        muatDropdownRombel();
+        renderSiswa();
+    }
+
+    function resetFilter() {
+        document.getElementById('filterTingkat').value = '';
+        document.getElementById('cariSiswa').value = '';
+        muatDropdownRombel();
+        document.getElementById('filterRombel').value = '';
+        renderSiswa();
+    }
+
+    function ubahUkuranTabel(kelasMode, btn) {
+        const tabel = document.getElementById('tabelUtama');
+        tabel.classList.remove('mode-normal', 'mode-kompak', 'mode-mini');
+        tabel.classList.add(kelasMode);
+
+        // Update tombol aktif
+        const grup = btn.parentElement.querySelectorAll('button');
+        grup.forEach(b => {
+            b.classList.remove('btn-primary', 'active');
+            b.classList.add('btn-outline-primary');
+        });
+        btn.classList.remove('btn-outline-primary');
+        btn.classList.add('btn-primary', 'active');
+    }
+
+    function renderSiswa() {
+        const tbody = document.getElementById('tabelSiswa');
+        const tingkat = document.getElementById('filterTingkat').value;
+        const rombel = document.getElementById('filterRombel').value;
+        const keyword = document.getElementById('cariSiswa').value.trim().toLowerCase();
+
+        document.getElementById('jumlahTotal').innerText = dataSiswa.length;
+
+        const hasil = dataSiswa.filter(s => {
+            const tSiswa = ekstrakTingkat(s.Kelas);
+            const rSiswa = String(s.Kelas || '').trim();
+            const nama = String(s.Nama || '').toLowerCase();
+            const nis = String(s.NIS || '').toLowerCase();
+
+            const cocokTingkat = !tingkat || tSiswa === tingkat;
+            const cocokRombel = !rombel || rSiswa === rombel;
+            const cocokCari = !keyword || nama.includes(keyword) || nis.includes(keyword);
+
+            return cocokTingkat && cocokRombel && cocokCari;
+        });
+
+        document.getElementById('jumlahTampil').innerText = hasil.length;
+
+        let infoLabel = 'Semua Data';
+        if (tingkat && rombel) infoLabel = `Tingkat ${tingkat} - Rombel ${rombel}`;
+        else if (tingkat) infoLabel = `Tingkat ${tingkat} (Semua Rombel)`;
+        else if (rombel) infoLabel = `Rombel ${rombel}`;
+        document.getElementById('infoRombelAktif').innerText = infoLabel;
+
+        tbody.innerHTML = '';
+
+        if (dataSiswa.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">Belum ada data siswa. Silakan upload file Excel di atas.</td></tr>';
+            return;
+        }
+
+        if (hasil.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" class="text-center text-warning py-3">Tidak ada siswa yang sesuai dengan filter tingkat/rombel/pencarian.</td></tr>';
+            return;
+        }
+
+        let barisHTML = '';
+        hasil.forEach((s, index) => {
+            const tSiswa = ekstrakTingkat(s.Kelas);
+            barisHTML += `
+                <tr>
+                    <td class="text-center text-muted">${index + 1}</td>
+                    <td><code>${s.NIS || '-'}</code></td>
+                    <td class="fw-semibold">${s.Nama || '-'}</td>
+                    <td class="text-center">${tSiswa === 'Lainnya' ? '-' : 'Kelas ' + tSiswa}</td>
+                    <td class="text-center"><span class="badge bg-info text-dark">${s.Kelas || '-'}</span></td>
+                </tr>
+            `;
+        });
+        tbody.innerHTML = barisHTML;
+    }
+
+    document.getElementById('uploadExcel').addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function(evt) {
+            const data = new Uint8Array(evt.target.result);
+            const workbook = XLSX.read(data, { type: 'array' });
+            const firstSheetName = workbook.SheetNames[0];
+            const worksheet = workbook.Sheets[firstSheetName];
+            const jsonResult = XLSX.utils.sheet_to_json(worksheet);
+
+            if (jsonResult.length > 0) {
+                dataSiswa = jsonResult.map(row => ({
+                    NIS: String(row.NIS ?? row.nis ?? '').trim(),
+                    Nama: String(row.Nama ?? row.nama ?? '').trim(),
+                    Kelas: String(row.Kelas ?? row.kelas ?? '').trim()
+                })).filter(s => s.NIS !== '' || s.Nama !== '');
+
+                localStorage.setItem('dataSiswa', JSON.stringify(dataSiswa));
+                muatDropdownTingkat();
+                renderSiswa();
+                alert(`Berhasil mengimpor ${dataSiswa.length} data siswa!`);
+            } else {
+                alert('File Excel kosong atau format kolom tidak sesuai.');
+            }
+        };
+        reader.readAsArrayBuffer(file);
+    });
+
+    function downloadTemplate() {
+        const templateData = [
+            { NIS: "26001", Nama: "Budi Santoso", Kelas: "7A" },
+            { NIS: "26002", Nama: "Siti Aminah", Kelas: "7A" },
+            { NIS: "26003", Nama: "Rizky Pratama", Kelas: "7B" },
+            { NIS: "26004", Nama: "Dewi Lestari", Kelas: "8A" },
+            { NIS: "26005", Nama: "Ahmad Fauzi", Kelas: "9A" }
+        ];
+        const ws = XLSX.utils.json_to_sheet(templateData);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "DataSiswa");
+        XLSX.writeFile(wb, "Template_Siswa_SMPN2Ngamprah.xlsx");
+    }
+
+    function hapusSemuaSiswa() {
+        if (confirm('Yakin ingin menghapus seluruh data siswa?')) {
+            dataSiswa = [];
+            localStorage.removeItem('dataSiswa');
+            muatDropdownTingkat();
+            renderSiswa();
+        }
+    }
+
+    muatDropdownTingkat();
+    renderSiswa();
+</script>
+</body>
+</html>

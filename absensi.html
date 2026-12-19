@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Absensi & Kontrol Ortu - SMPN 2 Ngamprah</title>
+    <link rel="icon" type="image/png" href="icon.png">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+    <style>
+        body { background-color: #f4f7f6; }
+        .sidebar { min-height: 100vh; background-color: #0d47a1; color: white; }
+        .sidebar a { color: #e3f2fd; text-decoration: none; display: block; padding: 12px 20px; border-radius: 5px; margin-bottom: 5px; }
+        .sidebar a:hover, .sidebar a.active { background-color: #1565c0; color: white; font-weight: bold; }
+        .logo-sidebar { width: 56px; height: 56px; object-fit: contain; }
+    </style>
+</head>
+<body>
+
+<div class="container-fluid">
+    <div class="row">
+        <nav class="col-md-3 col-lg-2 d-md-block sidebar p-3 d-flex flex-column justify-content-between">
+            <div>
+                <div class="text-center mb-4">
+                    <img src="icon.png" alt="Logo" class="logo-sidebar mb-2">
+                    <h5 class="mt-1 fw-bold">SMPN 2 Ngamprah</h5>
+                    <small class="badge bg-warning text-dark mt-1" id="badgeRole">Role</small>
+                </div>
+                <a href="index.html" class="menu-non-ortu"><i class="bi bi-speedometer2 me-2"></i> Dashboard</a>
+                <a href="tugas.html" class="menu-non-ortu"><i class="bi bi-journal-text me-2"></i> Tugas & Materi</a>
+                <a href="absensi.html" class="active"><i class="bi bi-calendar-check me-2"></i> Absensi & Ortu</a>
+                <a href="kelas.html" class="menu-non-ortu"><i class="bi bi-camera-video me-2"></i> Kelas Online & Resume</a>
+                <a href="siswa.html" class="menu-guru"><i class="bi bi-people me-2"></i> Data Siswa (Excel)</a>
+                <a href="guru.html" class="menu-guru"><i class="bi bi-person-badge me-2"></i> Data Guru & Mapel</a>
+            </div>
+            <div class="mt-4 pt-3 border-top border-light border-opacity-25">
+                <a href="#" onclick="logout()" class="text-warning fw-bold"><i class="bi bi-box-arrow-left me-2"></i> Keluar (Logout)</a>
+            </div>
+        </nav>
+
+        <main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 py-4">
+            <h2 class="mb-4">Kehadiran Siswa & Monitoring Orang Tua</h2>
+
+            <div class="card shadow-sm border-0 mb-4 border-start border-success border-4">
+                <div class="card-body">
+                    <h5 class="fw-bold text-success"><i class="bi bi-shield-check"></i> Panel Orang Tua: Cek Kehadiran Anak</h5>
+                    <p class="small text-muted">Siswa otomatis berstatus <b>Hadir</b> saat berhasil login ke aplikasi. Anda juga dapat memilih tanggal untuk melihat riwayat.</p>
+                    <div class="row g-2 align-items-center">
+                        <div class="col-md-5">
+                            <input type="text" id="cariOrtu" class="form-control" placeholder="Ketik Nama atau NIS siswa...">
+                        </div>
+                        <div class="col-md-3">
+                            <input type="date" id="tglAbsensi" class="form-control" onchange="filterAbsensi()">
+                        </div>
+                        <div class="col-md-4">
+                            <button class="btn btn-success" onclick="filterAbsensi()"><i class="bi bi-search"></i> Cek Status</button>
+                            <button class="btn btn-outline-secondary" onclick="document.getElementById('cariOrtu').value=''; renderTabel();">Semua</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0 fw-bold">Daftar Kehadiran Tanggal: <span id="tglTampil"></span></h5>
+                    <span class="badge bg-info text-dark menu-guru">Guru dapat mengubah status di bawah</span>
+                </div>
+                <div class="card-body table-responsive">
+                    <table class="table table-hover align-middle">
+                        <thead class="table-light">
+                            <tr>
+                                <th>NIS</th>
+                                <th>Nama Siswa</th>
+                                <th>Kelas</th>
+                                <th>Status Kehadiran</th>
+                                <th>Jam Login</th>
+                                <th class="menu-guru">Ubah Status (Guru)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabelAbsensi"></tbody>
+                    </table>
+                </div>
+            </div>
+        </main>
+    </div>
+</div>
+
+<!-- Library Firebase -->
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+<!-- File Penghubung Kita -->
+<script src="firebase-sync.js"></script>
+
+<script>
+    const userRole = localStorage.getItem('userRole');
+    if (!userRole) window.location.href = 'login.html';
+    document.getElementById('badgeRole').innerText = userRole.toUpperCase();
+
+    if (userRole !== 'guru') {
+        document.querySelectorAll('.menu-guru').forEach(el => el.style.display = 'none');
+    }
+    if (userRole === 'ortu') {
+        document.querySelectorAll('.menu-non-ortu').forEach(el => el.style.display = 'none');
+    }
+
+    function logout() {
+        localStorage.removeItem('userRole');
+        localStorage.removeItem('userName');
+        localStorage.removeItem('userId');
+        window.location.href = 'login.html';
+    }
+
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    document.getElementById('tglAbsensi').value = todayStr;
+
+    let dataSiswa = JSON.parse(localStorage.getItem('dataSiswa')) || [];
+    let absensiHarian = JSON.parse(localStorage.getItem('dataAbsensiHarian')) || {};
+
+    function renderTabel(filterText = '') {
+        const tgl = document.getElementById('tglAbsensi').value;
+        document.getElementById('tglTampil').innerText = tgl;
+        const absenTgl = absensiHarian[tgl] || {};
+
+        const tbody = document.getElementById('tabelAbsensi');
+        tbody.innerHTML = '';
+
+        if (dataSiswa.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">Belum ada data siswa. Silakan upload file Excel di menu <b>Data Siswa</b>.</td></tr>';
+            return;
+        }
+
+        const filtered = dataSiswa.filter(s => 
+            (s.Nama || '').toLowerCase().includes(filterText.toLowerCase()) || 
+            String(s.NIS || '').includes(filterText)
+        );
+
+        if (filtered.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" class="text-center text-danger py-3">Siswa tidak ditemukan.</td></tr>';
+            return;
+        }
+
+        filtered.forEach(s => {
+            const record = absenTgl[s.NIS] || { status: 'Belum Hadir', jamLogin: '-' };
+            const status = record.status;
+            let badgeClass = 'bg-secondary';
+            if (status === 'Hadir') badgeClass = 'bg-success';
+            if (status === 'Sakit') badgeClass = 'bg-warning text-dark';
+            if (status === 'Izin') badgeClass = 'bg-info text-dark';
+            if (status === 'Alpa') badgeClass = 'bg-danger';
+
+            const kolomEdit = userRole === 'guru' ? `
+                <td>
+                    <select class="form-select form-select-sm w-auto" onchange="ubahStatus('${s.NIS}', this.value)">
+                        <option value="Belum Hadir" ${status === 'Belum Hadir' ? 'selected' : ''}>Belum Hadir</option>
+                        <option value="Hadir" ${status === 'Hadir' ? 'selected' : ''}>Hadir</option>
+                        <option value="Sakit" ${status === 'Sakit' ? 'selected' : ''}>Sakit</option>
+                        <option value="Izin" ${status === 'Izin' ? 'selected' : ''}>Izin</option>
+                        <option value="Alpa" ${status === 'Alpa' ? 'selected' : ''}>Alpa</option>
+                    </select>
+                </td>
+            ` : '';
+
+            tbody.innerHTML += `
+                <tr>
+                    <td>${s.NIS || '-'}</td>
+                    <td class="fw-bold">${s.Nama || '-'}</td>
+                    <td>${s.Kelas || '-'}</td>
+                    <td><span class="badge ${badgeClass} fs-6">${status}</span></td>
+                    <td>${record.jamLogin || '-'}</td>
+                    ${kolomEdit}
+                </tr>
+            `;
+        });
+    }
+
+    function ubahStatus(nis, statusBaru) {
+        const tgl = document.getElementById('tglAbsensi').value;
+        if (!absensiHarian[tgl]) absensiHarian[tgl] = {};
+        const jamSebelumnya = absensiHarian[tgl][nis]?.jamLogin || '-';
+        absensiHarian[tgl][nis] = { status: statusBaru, jamLogin: statusBaru === 'Hadir' && jamSebelumnya === '-' ? 'Manual Guru' : jamSebelumnya };
+        localStorage.setItem('dataAbsensiHarian', JSON.stringify(absensiHarian));
+        renderTabel(document.getElementById('cariOrtu').value);
+    }
+
+    function filterAbsensi() {
+        renderTabel(document.getElementById('cariOrtu').value);
+    }
+
+    renderTabel();
+</script>
+</body>
+</html>

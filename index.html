@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - Portal SMPN 2 Ngamprah</title>
+    <link rel="icon" type="image/png" href="icon.png">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+    <style>
+        body { background-color: #f4f7f6; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        .sidebar { min-height: 100vh; background-color: #0d47a1; color: white; }
+        .sidebar a { color: #e3f2fd; text-decoration: none; display: block; padding: 12px 20px; border-radius: 5px; margin-bottom: 5px; }
+        .sidebar a:hover, .sidebar a.active { background-color: #1565c0; color: white; font-weight: bold; }
+        .logo-sidebar { width: 56px; height: 56px; object-fit: contain; }
+        .card-custom { border: none; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+    </style>
+</head>
+<body>
+
+<div class="container-fluid">
+    <div class="row">
+        <nav class="col-md-3 col-lg-2 d-md-block sidebar p-3 d-flex flex-column justify-content-between">
+            <div>
+                <div class="text-center mb-4">
+                    <img src="icon.png" alt="Logo" class="logo-sidebar mb-2">
+                    <h5 class="mt-1 fw-bold">SMPN 2 Ngamprah</h5>
+                    <small class="badge bg-warning text-dark mt-1" id="badgeRole">Role</small>
+                </div>
+                <a href="index.html" class="active"><i class="bi bi-speedometer2 me-2"></i> Dashboard</a>
+                <a href="tugas.html"><i class="bi bi-journal-text me-2"></i> Tugas & Materi</a>
+                <a href="absensi.html"><i class="bi bi-calendar-check me-2"></i> Absensi & Ortu</a>
+                <a href="kelas.html"><i class="bi bi-camera-video me-2"></i> Kelas Online & Resume</a>
+                <a href="siswa.html" class="menu-guru"><i class="bi bi-people me-2"></i> Data Siswa (Excel)</a>
+                <a href="guru.html" class="menu-guru"><i class="bi bi-person-badge me-2"></i> Data Guru & Mapel</a>
+            </div>
+            <div class="mt-4 pt-3 border-top border-light border-opacity-25">
+                <a href="#" data-bs-toggle="modal" data-bs-target="#modalGantiPassword" class="text-light"><i class="bi bi-key me-2"></i> Ganti Password</a>
+                <a href="#" onclick="logout()" class="text-warning fw-bold"><i class="bi bi-box-arrow-left me-2"></i> Keluar (Logout)</a>
+            </div>
+        </nav>
+
+        <main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 py-4">
+            <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
+                <div>
+                    <h2 class="mb-0">Halo, <span id="namaUser" class="text-primary">Pengguna</span>!</h2>
+                    <small class="text-muted">Ringkasan Kegiatan Harian SMPN 2 Ngamprah</small>
+                </div>
+                <div class="d-flex align-items-center gap-2 bg-white p-2 rounded shadow-sm">
+                    <label for="filterTanggal" class="small fw-bold text-muted mb-0"><i class="bi bi-calendar-event"></i> Pilih Tanggal:</label>
+                    <input type="date" id="filterTanggal" class="form-control form-control-sm w-auto" onchange="muatDashboard()">
+                </div>
+            </div>
+
+            <!-- Kartu Statistik Utama -->
+            <div class="row g-3 mb-4">
+                <div class="col-md-3">
+                    <div class="card card-custom bg-white p-3 border-start border-primary border-4">
+                        <p class="text-muted small mb-1">Total Siswa</p>
+                        <h3 class="fw-bold mb-0" id="totalSiswa">0</h3>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card card-custom bg-white p-3 border-start border-success border-4">
+                        <p class="text-muted small mb-1">Hadir (Login) Tgl Ini</p>
+                        <h3 class="fw-bold mb-0 text-success" id="totalHadirTgl">0</h3>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card card-custom bg-white p-3 border-start border-danger border-4">
+                        <p class="text-muted small mb-1">Tugas Tgl Ini</p>
+                        <h3 class="fw-bold mb-0 text-danger" id="totalTugasTgl">0</h3>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card card-custom bg-white p-3 border-start border-warning border-4">
+                        <p class="text-muted small mb-1">Kelas Online / Resume</p>
+                        <h3 class="fw-bold mb-0 text-warning" id="totalResumeTgl">0</h3>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Rincian Rekap Harian Berdasarkan Tanggal -->
+            <div class="row g-4">
+                <div class="col-lg-6">
+                    <div class="card card-custom bg-white h-100">
+                        <div class="card-header bg-white fw-bold d-flex justify-content-between">
+                            <span><i class="bi bi-diagram-3 text-primary"></i> Rekap Siswa per Kelas</span>
+                            <span class="badge bg-primary" id="labelTglKelas"></span>
+                        </div>
+                        <div class="card-body table-responsive">
+                            <table class="table table-sm table-hover align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Kelas</th>
+                                        <th>Total Siswa</th>
+                                        <th>Hadir (Login)</th>
+                                        <th>Belum Hadir</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tabelRekapKelas"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-lg-6">
+                    <div class="card card-custom bg-white h-100">
+                        <div class="card-header bg-white fw-bold">
+                            <i class="bi bi-check2-circle text-success"></i> Siswa Hadir / Login Tanggal Ini
+                        </div>
+                        <div class="card-body" style="max-height: 260px; overflow-y: auto;">
+                            <ul class="list-group list-group-flush" id="listSiswaHadir"></ul>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-lg-6">
+                    <div class="card card-custom bg-white h-100">
+                        <div class="card-header bg-white fw-bold">
+                            <i class="bi bi-journal-text text-danger"></i> Guru & Tugas (Dibuat / Deadline Tgl Ini)
+                        </div>
+                        <div class="card-body" id="listTugasHarian"></div>
+                    </div>
+                </div>
+
+                <div class="col-lg-6">
+                    <div class="card card-custom bg-white h-100">
+                        <div class="card-header bg-white fw-bold">
+                            <i class="bi bi-camera-video text-warning"></i> Guru Mengajar Online & Resume Tgl Ini
+                        </div>
+                        <div class="card-body" id="listResumeHarian"></div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+</div>
+
+<!-- Modal Ganti Password -->
+<div class="modal fade" id="modalGantiPassword" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title"><i class="bi bi-key-fill me-1"></i> Ganti Password Akun</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="alertPass" class="alert d-none py-2 small"></div>
+                <form id="formGantiPassword">
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Password Lama</label>
+                        <input type="password" id="passLama" class="form-control" placeholder="Default awal: 123" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Password Baru</label>
+                        <input type="password" id="passBaru" class="form-control" placeholder="Masukkan password baru" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Ulangi Password Baru</label>
+                        <input type="password" id="passKonfirmasi" class="form-control" placeholder="Konfirmasi password baru" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100 fw-bold">Simpan Password Baru</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Library Firebase -->
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+<!-- File Penghubung Kita -->
+<script src="firebase-sync.js"></script>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+    const userRole = localStorage.getItem('userRole');
+    const userName = localStorage.getItem('userName');
+    const userId = localStorage.getItem('userId');
+
+    if (!userRole) {
+        window.location.href = 'login.html';
+    } else if (userRole === 'ortu') {
+        window.location.href = 'absensi.html';
+    }
+
+    document.getElementById('namaUser').innerText = userName;
+    document.getElementById('badgeRole').innerText = userRole.toUpperCase();
+
+    if (userRole !== 'guru') {
+        document.querySelectorAll('.menu-guru').forEach(el => el.style.display = 'none');
+    }
+
+    function logout() {
+        localStorage.removeItem('userRole');
+        localStorage.removeItem('userName');
+        localStorage.removeItem('userId');
+        window.location.href = 'login.html';
+    }
+
+    // Logika Ganti Password
+    document.getElementById('formGantiPassword').addEventListener('submit', function(e) {
+        e.preventDefault();
+        const passLama = document.getElementById('passLama').value.trim();
+        const passBaru = document.getElementById('passBaru').value.trim();
+        const passKonfirmasi = document.getElementById('passKonfirmasi').value.trim();
+        const alertPass = document.getElementById('alertPass');
+
+        let userPasswords = JSON.parse(localStorage.getItem('userPasswords')) || {};
+        const passwordSaatIni = userPasswords[String(userId)] || '123';
+
+        if (passLama !== passwordSaatIni) {
+            alertPass.className = 'alert alert-danger py-2 small';
+            alertPass.innerText = 'Password lama tidak sesuai!';
+            return;
+        }
+        if (passBaru.length < 3) {
+            alertPass.className = 'alert alert-warning py-2 small';
+            alertPass.innerText = 'Password baru minimal 3 karakter.';
+            return;
+        }
+        if (passBaru !== passKonfirmasi) {
+            alertPass.className = 'alert alert-danger py-2 small';
+            alertPass.innerText = 'Konfirmasi password baru tidak cocok!';
+            return;
+        }
+
+        // Simpan password baru
+        userPasswords[String(userId)] = passBaru;
+        localStorage.setItem('userPasswords', JSON.stringify(userPasswords));
+
+        alertPass.className = 'alert alert-success py-2 small';
+        alertPass.innerText = 'Password berhasil diubah! Gunakan password baru ini saat login berikutnya.';
+        e.target.reset();
+    });
+
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    document.getElementById('filterTanggal').value = todayStr;
+
+    function muatDashboard() {
+        const tgl = document.getElementById('filterTanggal').value;
+        document.getElementById('labelTglKelas').innerText = tgl;
+
+        const dataSiswa = JSON.parse(localStorage.getItem('dataSiswa')) || [];
+        const dataTugas = JSON.parse(localStorage.getItem('dataTugas')) || [];
+        const dataResume = JSON.parse(localStorage.getItem('dataResume')) || [];
+        const absensiHarian = JSON.parse(localStorage.getItem('dataAbsensiHarian')) || {};
+        const absenTgl = absensiHarian[tgl] || {};
+
+        document.getElementById('totalSiswa').innerText = dataSiswa.length;
+        const jmlHadir = Object.values(absenTgl).filter(a => a.status === 'Hadir').length;
+        document.getElementById('totalHadirTgl').innerText = jmlHadir;
+
+        const rekapKelas = {};
+        dataSiswa.forEach(s => {
+            const kls = s.Kelas || 'Tanpa Kelas';
+            if (!rekapKelas[kls]) rekapKelas[kls] = { total: 0, hadir: 0 };
+            rekapKelas[kls].total++;
+            if (absenTgl[s.NIS] && absenTgl[s.NIS].status === 'Hadir') {
+                rekapKelas[kls].hadir++;
+            }
+        });
+
+        const tbodyKelas = document.getElementById('tabelRekapKelas');
+        tbodyKelas.innerHTML = '';
+        const kelasKeys = Object.keys(rekapKelas);
+        if (kelasKeys.length === 0) {
+            tbodyKelas.innerHTML = '<tr><td colspan="4" class="text-center text-muted small">Belum ada data siswa (upload Excel).</td></tr>';
+        } else {
+            kelasKeys.forEach(kls => {
+                const info = rekapKelas[kls];
+                tbodyKelas.innerHTML += `
+                    <tr>
+                        <td class="fw-bold">${kls}</td>
+                        <td>${info.total}</td>
+                        <td><span class="badge bg-success">${info.hadir}</span></td>
+                        <td><span class="badge bg-secondary">${info.total - info.hadir}</span></td>
+                    </tr>
+                `;
+            });
+        }
+
+        const listHadir = document.getElementById('listSiswaHadir');
+        listHadir.innerHTML = '';
+        const hadirEntries = Object.entries(absenTgl).filter(([nis, val]) => val.status === 'Hadir');
+        if (hadirEntries.length === 0) {
+            listHadir.innerHTML = '<li class="list-group-item text-muted small">Belum ada siswa yang login / hadir pada tanggal ini.</li>';
+        } else {
+            hadirEntries.forEach(([nis, val]) => {
+                const s = dataSiswa.find(item => String(item.NIS) === String(nis));
+                const nama = s ? s.Nama : `Siswa (${nis})`;
+                const kls = s ? s.Kelas : '-';
+                listHadir.innerHTML += `
+                    <li class="list-group-item d-flex justify-content-between align-items-center small">
+                        <span><i class="bi bi-person-check-fill text-success me-1"></i> <b>${nama}</b> (${kls})</span>
+                        <span class="badge bg-light text-dark border">${val.jamLogin || 'Hadir'}</span>
+                    </li>
+                `;
+            });
+        }
+
+        const tugasTgl = dataTugas.filter(t => t.tanggalBuat === tgl || t.deadline === tgl);
+        document.getElementById('totalTugasTgl').innerText = tugasTgl.length;
+        const boxTugas = document.getElementById('listTugasHarian');
+        boxTugas.innerHTML = '';
+        if (tugasTgl.length === 0) {
+            boxTugas.innerHTML = '<p class="text-muted small mb-0">Tidak ada tugas yang dibuat atau deadline pada tanggal ini.</p>';
+        } else {
+            tugasTgl.forEach(t => {
+                const pengumpul = (t.pengumpulan || []).map(p => `<span class="badge bg-success me-1">${p.nama}</span>`).join('');
+                boxTugas.innerHTML += `
+                    <div class="border-bottom pb-2 mb-2">
+                        <div class="d-flex justify-content-between">
+                            <span class="fw-bold">${t.judul}</span>
+                            <span class="badge bg-info text-dark">${t.mapel}</span>
+                        </div>
+                        <small class="text-muted d-block">Guru: <b>${t.guru || '-'}</b> | Deadline: ${t.deadline}</small>
+                        <small class="d-block mt-1">Mengumpulkan (${(t.pengumpulan || []).length}): ${pengumpul || '<span class="text-muted">Belum ada</span>'}</small>
+                    </div>
+                `;
+            });
+        }
+
+        const resumeTgl = dataResume.filter(r => r.tanggal === tgl);
+        document.getElementById('totalResumeTgl').innerText = resumeTgl.length;
+        const boxResume = document.getElementById('listResumeHarian');
+        boxResume.innerHTML = '';
+        if (resumeTgl.length === 0) {
+            boxResume.innerHTML = '<p class="text-muted small mb-0">Belum ada catatan kelas online / resume pembelajaran pada tanggal ini.</p>';
+        } else {
+            resumeTgl.forEach(r => {
+                boxResume.innerHTML += `
+                    <div class="border-bottom pb-2 mb-2">
+                        <div class="d-flex justify-content-between">
+                            <span class="fw-bold">${r.topik}</span>
+                            <span class="badge bg-warning text-dark">${r.mapel}</span>
+                        </div>
+                        <small class="text-muted d-block">Guru: <b>${r.guru || '-'}</b></small>
+                        <small class="d-block text-secondary mt-1">${r.isi.substring(0, 100)}${r.isi.length > 100 ? '...' : ''}</small>
+                    </div>
+                `;
+            });
+        }
+    }
+
+    muatDashboard();
+</script>
+</body>
+</html>
