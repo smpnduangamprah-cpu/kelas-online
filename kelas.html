@@ -169,6 +169,8 @@
 
     document.getElementById('formRoom').addEventListener('submit', async event => {
         event.preventDefault();
+        const form = event.currentTarget;
+        let saved = false;
         try {
             await db.collection('onlineRooms').add({
                 subject: document.getElementById('roomSubject').value.trim(),
@@ -178,16 +180,21 @@
                 teacherName: session.name || 'Admin',
                 createdAt: new Date().toISOString()
             });
-            event.currentTarget.reset();
+            saved = true;
+            form.reset();
             await load();
             showStatus('Ruang online berhasil disimpan.', 'success');
         } catch (error) {
-            showStatus(`Ruang online gagal disimpan: ${error.message}`);
+            showStatus(saved
+                ? `Ruang online tersimpan, tetapi tampilan gagal diperbarui: ${error.message}. Muat ulang halaman; jangan simpan ulang.`
+                : `Ruang online gagal disimpan: ${error.message}`);
         }
     });
 
     document.getElementById('formResume').addEventListener('submit', async event => {
         event.preventDefault();
+        const form = event.currentTarget;
+        let saved = false;
         try {
             await db.collection('resumes').add({
                 subject: document.getElementById('resumeSubject').value.trim(),
@@ -199,11 +206,14 @@
                 teacherName: session.name || 'Admin',
                 createdAt: new Date().toISOString()
             });
-            event.currentTarget.reset();
+            saved = true;
+            form.reset();
             await load();
             showStatus('Catatan pembelajaran berhasil disimpan.', 'success');
         } catch (error) {
-            showStatus(`Catatan gagal disimpan: ${error.message}`);
+            showStatus(saved
+                ? `Catatan tersimpan, tetapi tampilan gagal diperbarui: ${error.message}. Muat ulang halaman; jangan simpan ulang.`
+                : `Catatan gagal disimpan: ${error.message}`);
         }
     });
 
