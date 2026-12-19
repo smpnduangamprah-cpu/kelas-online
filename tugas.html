@@ -18,6 +18,7 @@
 <div class="container-fluid">
     <div class="row">
         <nav class="col-md-3 col-lg-2 sidebar p-3">
+            <div class="text-center mb-2"><img src="icon.png" alt="Logo SMPN 2 Ngamprah" width="64" height="64" style="object-fit: contain"></div>
             <h5 class="text-white text-center mb-1">SMPN 2 Ngamprah</h5>
             <div class="text-center mb-4"><span id="roleLabel" class="badge bg-warning text-dark"></span></div>
             <div id="navigation"></div>
@@ -347,8 +348,14 @@
 
     async function loadData() {
         const taskDocs = new Map();
-        if (role === 'admin' || role === 'guru') {
+        if (role === 'admin') {
             const taskSnapshot = await db.collection('assignments').get();
+            taskSnapshot.docs.forEach(doc => taskDocs.set(doc.id, { id: doc.id, ...doc.data() }));
+        } else if (role === 'guru') {
+            if (!session.nip) throw new Error('NIP guru tidak ditemukan. Hubungi admin.');
+            const taskSnapshot = await db.collection('assignments')
+                .where('teacherNip', '==', String(session.nip))
+                .get();
             taskSnapshot.docs.forEach(doc => taskDocs.set(doc.id, { id: doc.id, ...doc.data() }));
         } else {
             const targetNisList = role === 'siswa' ? [String(session.nis)] : (session.linkedNis || []).map(String);
@@ -377,10 +384,7 @@
                 submissions.push(...childSubmissions.docs.map(doc => ({ id: doc.id, ...doc.data() })));
             }
         } else {
-            const ownTasks = role === 'guru'
-                ? tasks.filter(task => task.teacherNip === String(session.nip))
-                : tasks;
-            for (const task of ownTasks) {
+            for (const task of tasks) {
                 const result = await db.collection('submissions').where('assignmentId', '==', task.id).get();
                 submissions.push(...result.docs.map(doc => ({ id: doc.id, ...doc.data() })));
             }
