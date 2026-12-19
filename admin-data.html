@@ -89,6 +89,14 @@
                 <h2 class="h5 mb-0" id="tableTitle">Daftar Guru</h2>
                 <input id="searchRecords" class="form-control" style="max-width: 360px" type="search" placeholder="Cari nama, NIP, mapel, atau kelas">
             </div>
+            <div id="bulkControls" class="d-flex flex-wrap align-items-center gap-3 mb-2">
+                <label class="form-check">
+                    <input id="selectAllAccounts" class="form-check-input" type="checkbox">
+                    <span class="form-check-label">Pilih semua hasil pencarian yang belum punya akun</span>
+                </label>
+                <button id="createSelectedAccounts" type="button" class="btn btn-sm btn-success" disabled>Buat akun terpilih (0)</button>
+                <span class="small text-muted">Pilihan tetap tersimpan saat mencari. Akun baru memakai sandi awal 123456.</span>
+            </div>
             <div class="card border-0 shadow-sm">
                 <div class="table-responsive">
                     <table class="table table-hover align-middle mb-0">
@@ -111,13 +119,16 @@
     if (!admin) return;
     const { db } = window.portalAuth;
     const defaultPassword = '123456';
-    const state = { kind: 'guru', editId: null, records: { guru: [], siswa: [], ortu: [] }, students: [], selectedNis: new Set() };
+    const state = {
+        kind: 'guru', editId: null, records: { guru: [], siswa: [], ortu: [] },
+        students: [], selectedNis: new Set(), selectedAccounts: { guru: new Set(), siswa: new Set() }, busy: false
+    };
     const form = document.getElementById('recordForm');
     const statusBox = document.getElementById('status');
     const search = document.getElementById('searchRecords');
     const headers = {
-        guru: ['NIP', 'Nama', 'Mapel', 'Kelas', 'Akun', 'Aksi'],
-        siswa: ['NIS', 'Nama', 'Kelas', 'Akun', 'Aksi'],
+        guru: ['Pilih', 'NIP', 'Nama', 'Mapel', 'Kelas', 'Akun', 'Aksi'],
+        siswa: ['Pilih', 'NIS', 'Nama', 'Kelas', 'Akun', 'Aksi'],
         ortu: ['Username', 'Nama', 'Anak tertaut', 'Aksi']
     };
 
@@ -148,6 +159,7 @@
         document.getElementById('importHint').innerText = kind === 'ortu'
             ? 'Impor orang tua sekaligus membuat akun dengan sandi awal 123456. Impor siswa terlebih dahulu; pisahkan beberapa NIS dengan titik koma (;).'
             : `Data ${kind} diimpor tanpa akun; gunakan tombol “Buat akun” di tabel.`;
+        document.getElementById('bulkControls').classList.toggle('d-none', kind === 'ortu');
         search.placeholder = kind === 'guru'
             ? 'Cari nama, NIP, mapel, atau kelas'
             : kind === 'siswa' ? 'Cari nama, NIS, atau kelas' : 'Cari nama atau username orang tua';
@@ -193,6 +205,24 @@
         const records = state.records[state.kind].filter(record =>
             Object.values(record).join(' ').toLowerCase().includes(term)
         );
+        if (state.kind !== 'ortu') {
+            const selected = state.selectedAccounts[state.kind];
+            const eligible = state.records[state.kind].filter(record => !record.accountUid);
+            const eligibleIds = new Set(eligible.map(record => String(state.kind === 'guru' ? record.nip : record.NIS)));
+            for (const id of selected) {
+                if (!eligibleIds.has(id)) selected.delete(id);
+            }
+            const visibleIds = records.filter(record => !record.accountUid)
+                .map(record => String(state.kind === 'guru' ? record.nip : record.NIS));
+            const selectAll = document.getElementById('selectAllAccounts');
+            const selectedVisible = visibleIds.filter(id => selected.has(id)).length;
+            selectAll.disabled = state.busy || visibleIds.length === 0;
+            selectAll.checked = visibleIds.length > 0 && selectedVisible === visibleIds.length;
+            selectAll.indeterminate = selectedVisible > 0 && selectedVisible < visibleIds.length;
+            const createSelected = document.getElementById('createSelectedAccounts');
+            createSelected.disabled = state.busy || selected.size === 0;
+            createSelected.textContent = `Buat akun terpilih (${selected.size})`;
+        }
         if (!records.length) {
             const row = body.insertRow();
             const cell = row.insertCell();
@@ -204,6 +234,24 @@
 
         records.forEach(record => {
             const row = body.insertRow();
+            if (state.kind !== 'ortu') {
+                const cell = row.insertCell();
+                if (!record.accountUid) {
+                    const id = String(state.kind === 'guru' ? record.nip : record.NIS);
+                    const checkbox = document.createElement('input');
+                    checkbox.type = 'checkbox';
+                    checkbox.className = 'form-check-input';
+                    checkbox.disabled = state.busy;
+                    checkbox.setAttribute('aria-label', `Pilih ${record.nama || record.Nama || id}`);
+                    checkbox.checked = state.selectedAccounts[state.kind].has(id);
+                    checkbox.addEventListener('change', () => {
+                        if (checkbox.checked) state.selectedAccounts[state.kind].add(id);
+                        else state.selectedAccounts[state.kind].delete(id);
+                        renderTable();
+                    });
+                    cell.append(checkbox);
+                }
+            }
             const values = state.kind === 'guru'
                 ? [record.nip, record.nama, record.mapel, record.kelas, record.accountUid ? 'Aktif' : 'Belum ada']
                 : state.kind === 'siswa'
@@ -282,6 +330,97 @@
     document.getElementById('cancelEdit').addEventListener('click', resetForm);
     search.addEventListener('input', renderTable);
     document.getElementById('searchChildren').addEventListener('input', () => fillChildOptions());
+    document.getElementById('selectAllAccounts').addEventListener('change', event => {
+        const selected = state.selectedAccounts[state.kind];
+        const term = search.value.trim().toLowerCase();
+        state.records[state.kind]
+            .filter(record => !record.accountUid && Object.values(record).join(' ').toLowerCase().includes(term))
+            .forEach(record => {
+                const id = String(state.kind === 'guru' ? record.nip : record.NIS);
+                if (event.target.checked) selected.add(id);
+                else selected.delete(id);
+            });
+        renderTable();
+    });
+
+    document.getElementById('createSelectedAccounts').addEventListener('click', async () => {
+        if (state.busy) return;
+        const kind = state.kind;
+        const selected = state.selectedAccounts[kind];
+        const records = state.records[kind].filter(record =>
+            !record.accountUid && selected.has(String(kind === 'guru' ? record.nip : record.NIS))
+        );
+        if (!records.length) return;
+        if (!confirm(`Buat akun untuk ${records.length} ${kind} terpilih? Akun baru memakai sandi awal 123456 yang mudah ditebak. Akun yang sudah ada tidak akan diubah sandinya.`)) return;
+
+        state.busy = true;
+        const controls = [...document.querySelectorAll('main button, main input, main select')];
+        const previouslyDisabled = controls.map(control => control.disabled);
+        controls.forEach(control => { control.disabled = true; });
+        let created = 0;
+        let linked = 0;
+        let skipped = 0;
+        let failure = '';
+        try {
+            for (const record of records) {
+                const id = String(kind === 'guru' ? record.nip : record.NIS);
+                const name = String(kind === 'guru' ? record.nama || '' : record.Nama || '').trim();
+                notify(`Memproses ${created + linked + skipped + 1} dari ${records.length}. Jangan tutup halaman.`, 'info');
+                try {
+                    if (!name) throw new Error('Nama belum diisi.');
+                    window.portalAuth.emailForUsername(kind, id);
+                    const ref = db.collection(kind === 'guru' ? 'teachers' : 'students').doc(id);
+                    const current = await ref.get();
+                    if (!current.exists) throw new Error('Data tidak ditemukan lagi.');
+                    if (current.data().accountUid) {
+                        selected.delete(id);
+                        skipped++;
+                        continue;
+                    }
+                    let account = await window.portalAuth.findAccount(kind, id);
+                    const exists = Boolean(account);
+                    if (account && String(kind === 'guru' ? account.nip || '' : account.nis || '') !== id) {
+                        throw new Error('Profil akun yang ada tidak cocok dengan NIP/NIS. Periksa akun tersebut.');
+                    }
+                    if (!account) {
+                        account = await window.portalAuth.createAccount({
+                            role: kind, username: id, name, password: defaultPassword,
+                            ...(kind === 'guru' ? { nip: id } : { nis: id })
+                        });
+                    }
+                    await db.runTransaction(async transaction => {
+                        const latest = await transaction.get(ref);
+                        if (!latest.exists) throw new Error('Data tidak ditemukan lagi.');
+                        if (latest.data().accountUid && latest.data().accountUid !== account.uid) {
+                            throw new Error('Data sudah ditautkan ke akun lain. Periksa sebelum melanjutkan.');
+                        }
+                        transaction.update(ref, { accountUid: account.uid });
+                    });
+                    selected.delete(id);
+                    if (exists) linked++;
+                    else created++;
+                } catch (error) {
+                    failure = `${id}: ${error.message}`;
+                    break;
+                }
+            }
+            try {
+                await reloadData();
+            } catch (error) {
+                failure += `${failure ? ' ' : ''}Gagal memuat ulang daftar: ${error.message}`;
+            }
+            const summary = `${created} akun baru dibuat, ${linked} akun lama dihubungkan tanpa mengubah sandinya, ${skipped} sudah memiliki akun.`;
+            if (failure) {
+                notify(`${summary} Berhenti pada ${failure} Periksa data dan akun sebelum mencoba lagi; pilihan yang belum selesai tetap dipilih.`, 'warning');
+            } else {
+                notify(`${summary} Sandi awal akun baru: 123456.`, 'success');
+            }
+        } finally {
+            controls.forEach((control, index) => { control.disabled = previouslyDisabled[index]; });
+            state.busy = false;
+            renderTable();
+        }
+    });
     document.getElementById('downloadTemplate').addEventListener('click', () => {
         try {
             const templates = {
@@ -363,6 +502,8 @@
         const file = event.target.files[0];
         if (!file) return;
         const kind = state.kind;
+        state.busy = true;
+        renderTable();
         event.target.disabled = true;
         document.querySelectorAll('#dataTabs button').forEach(button => button.disabled = true);
         const reader = new FileReader();
@@ -419,6 +560,8 @@
                 event.target.value = '';
                 event.target.disabled = false;
                 document.querySelectorAll('#dataTabs button').forEach(button => button.disabled = false);
+                state.busy = false;
+                renderTable();
             }
         };
         reader.onerror = () => {
@@ -426,6 +569,8 @@
             event.target.value = '';
             event.target.disabled = false;
             document.querySelectorAll('#dataTabs button').forEach(button => button.disabled = false);
+            state.busy = false;
+            renderTable();
         };
         reader.readAsArrayBuffer(file);
     });
