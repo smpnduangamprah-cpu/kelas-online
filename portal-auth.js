@@ -34,6 +34,17 @@
             ? String(username || '').trim().toLowerCase()
             : emailForUsername(role, username);
         const credential = await auth.signInWithEmailAndPassword(email, password);
+        await finishSignIn(credential, role, username);
+    }
+
+    async function signInAdminWithGoogle() {
+        const provider = new firebase.auth.GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
+        const credential = await auth.signInWithPopup(provider);
+        await finishSignIn(credential, 'admin', credential.user.email || '');
+    }
+
+    async function finishSignIn(credential, role, username) {
         const profile = await getProfile(credential.user.uid);
 
         if (!profile || profile.role !== role) {
@@ -41,7 +52,9 @@
             localStorage.removeItem('userRole');
             localStorage.removeItem('userName');
             localStorage.removeItem('userId');
-            throw new Error('Akun tidak memiliki akses untuk peran yang dipilih.');
+            throw new Error(role === 'admin'
+                ? 'Akun ini belum memiliki profil admin. Hubungi pengelola Firebase.'
+                : 'Akun tidak memiliki akses untuk peran yang dipilih.');
         }
 
         localStorage.setItem('userRole', profile.role);
@@ -200,6 +213,7 @@
         db,
         ready,
         signIn,
+        signInAdminWithGoogle,
         getProfile,
         findAccount,
         requireUser,
