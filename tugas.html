@@ -320,7 +320,7 @@
         });
     }
 
-    document.getElementById('formTugas').addEventListener('submit', (e) => {
+    document.getElementById('formTugas').addEventListener('submit', async (e) => {
         e.preventDefault();
         const rombelTerpilih = Array.from(document.querySelectorAll('.cb-rombel:checked')).map(cb => cb.value);
 
@@ -332,7 +332,7 @@
         const now = new Date();
         const tglBuat = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
-        dataTugas.unshift({
+        const tugasBaru = {
             mapel: document.getElementById('mapel').value.trim(),
             rombel: rombelTerpilih.length > 0 ? rombelTerpilih : ['Semua Rombel'],
             judul: document.getElementById('judulTugas').value.trim(),
@@ -341,12 +341,17 @@
             guru: userName,
             tanggalBuat: tglBuat,
             pengumpulan: []
-        });
+        };
 
-        localStorage.setItem('dataTugas', JSON.stringify(dataTugas));
+        const daftarTugasBaru = [tugasBaru, ...dataTugas];
+        const tersimpan = await window.simpanDataKeFirebase('dataTugas', JSON.stringify(daftarTugasBaru));
+        if (!tersimpan) return;
+
+        dataTugas = daftarTugasBaru;
         e.target.reset();
         muatDropdownFilter();
         renderTugas();
+        alert('Tugas berhasil disimpan ke Firebase.');
     });
 
     function bukaModal(index) {
@@ -356,20 +361,30 @@
         new bootstrap.Modal(document.getElementById('modalKumpul')).show();
     }
 
-    document.getElementById('formKumpul').addEventListener('submit', (e) => {
+    document.getElementById('formKumpul').addEventListener('submit', async (e) => {
         e.preventDefault();
-        const idx = document.getElementById('indexTugasKumpul').value;
+        const idx = Number(document.getElementById('indexTugasKumpul').value);
         const nama = document.getElementById('namaSiswaKumpul').value;
         const kelas = document.getElementById('kelasSiswaKumpul').value;
         const link = document.getElementById('linkJawaban').value;
 
-        if (!dataTugas[idx].pengumpulan) dataTugas[idx].pengumpulan = [];
-        dataTugas[idx].pengumpulan.push({ nama, kelas, link });
+        if (!dataTugas[idx]) return;
+        const daftarTugasBaru = dataTugas.map((tugas, index) => {
+            if (index !== idx) return tugas;
+            return {
+                ...tugas,
+                pengumpulan: [...(tugas.pengumpulan || []), { nama, kelas, link }]
+            };
+        });
 
-        localStorage.setItem('dataTugas', JSON.stringify(dataTugas));
+        const tersimpan = await window.simpanDataKeFirebase('dataTugas', JSON.stringify(daftarTugasBaru));
+        if (!tersimpan) return;
+
+        dataTugas = daftarTugasBaru;
         bootstrap.Modal.getInstance(document.getElementById('modalKumpul')).hide();
         e.target.reset();
         renderTugas();
+        alert('Pengumpulan tugas berhasil disimpan ke Firebase.');
     });
 
     function hapusTugas(index) {
