@@ -114,13 +114,26 @@
         const term = usernameInput.value.trim().toLowerCase();
         clearTimeout(searchTimer);
         suggestions.replaceChildren();
+        alertError.classList.add('d-none');
         if (!term || role === 'admin') return;
+        const progress = document.createElement('div');
+        progress.className = 'small text-muted p-2';
+        progress.textContent = 'Mencari nama…';
+        suggestions.append(progress);
         searchTimer = setTimeout(async () => {
             try {
                 const prefix = `${role}:${term}`;
                 const result = await window.portalAuth.db.collection('loginDirectory')
-                    .orderBy('searchKey').startAt(prefix).endAt(`${prefix}\uf8ff`).limit(20).get();
+                    .orderBy('searchKey').startAt(prefix).endAt(`${prefix}\uf8ff`).limit(20).get({ source: 'server' });
                 if (version !== searchVersion) return;
+                suggestions.replaceChildren();
+                if (result.empty) {
+                    const message = document.createElement('div');
+                    message.className = 'small text-muted p-2';
+                    message.textContent = 'Nama tidak ditemukan. Pastikan akun sudah dibuat dan tersinkron oleh admin, atau masukkan NIP/NIS/username.';
+                    suggestions.append(message);
+                    return;
+                }
                 result.docs.forEach(doc => {
                     const entry = doc.data();
                     const button = document.createElement('button');
@@ -137,6 +150,7 @@
                 });
             } catch (error) {
                 if (version !== searchVersion) return;
+                suggestions.replaceChildren();
                 alertError.innerText = `Pencarian nama gagal: ${error.message}. Anda tetap dapat memasukkan NIP/NIS atau username.`;
                 alertError.classList.remove('d-none');
             }
