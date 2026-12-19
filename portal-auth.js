@@ -29,6 +29,15 @@
         return account ? { uid: account.id, ...account.data() } : null;
     }
 
+    function loginDirectoryEntry(profile) {
+        const identifier = String((profile.role === 'guru' ? profile.nip : profile.role === 'siswa' ? profile.nis : profile.username) || '').trim();
+        const name = String(profile.name || '').trim();
+        if (!['guru', 'siswa', 'ortu'].includes(profile.role) || !identifier || !name) {
+            throw new Error('Profil belum memiliki peran, nama, dan identitas login yang valid.');
+        }
+        return { role: profile.role, name, identifier, searchKey: `${profile.role}:${name.toLowerCase()}` };
+    }
+
     async function signIn(role, username, password) {
         const email = role === 'admin'
             ? String(username || '').trim().toLowerCase()
@@ -178,7 +187,10 @@
             if (role === 'guru') profile.nip = String(nip || username).trim();
             if (role === 'ortu') profile.linkedNis = [...new Set((linkedNis || []).map(String))];
 
-            await db.collection('portalUsers').doc(createdUser.uid).set(profile);
+            const batch = db.batch();
+            batch.set(db.collection('portalUsers').doc(createdUser.uid), profile);
+            batch.set(db.collection('loginDirectory').doc(createdUser.uid), loginDirectoryEntry(profile));
+            await batch.commit();
             return { uid: createdUser.uid, ...profile };
         } catch (error) {
             if (createdUser) {
@@ -216,6 +228,7 @@
         signInAdminWithGoogle,
         getProfile,
         findAccount,
+        loginDirectoryEntry,
         requireUser,
         requireAdmin,
         logout,
