@@ -39,17 +39,18 @@
                     <option value="ortu">Orang Tua</option>
                 </select>
             </div>
-            <div class="mb-3">
-                <label for="username" id="labelUser" class="form-label fw-semibold">Email Admin</label>
-                <input type="text" id="username" class="form-control" autocomplete="username" required>
-                <div id="hintUser" class="form-text">Gunakan akun Firebase Authentication administrator.</div>
+            <p id="adminHint" class="text-muted small">Admin masuk menggunakan akun Google yang telah diberi akses.</p>
+            <div id="usernameWrap" class="mb-3 d-none">
+                <label for="username" id="labelUser" class="form-label fw-semibold">Username</label>
+                <input type="text" id="username" class="form-control" autocomplete="username">
+                <div id="hintUser" class="form-text"></div>
             </div>
-            <div class="mb-4">
+            <div id="passwordWrap" class="mb-4 d-none">
                 <label for="password" class="form-label fw-semibold">Sandi</label>
-                <input type="password" id="password" class="form-control" autocomplete="current-password" required>
+                <input type="password" id="password" class="form-control" autocomplete="current-password">
             </div>
             <button type="submit" class="btn btn-primary w-100 fw-bold py-2">
-                <i class="bi bi-box-arrow-in-right me-1"></i> Masuk
+                <i class="bi bi-box-arrow-in-right me-1"></i> <span id="loginButtonLabel">Masuk dengan Google</span>
             </button>
         </form>
 
@@ -67,6 +68,7 @@
 <script>
     const roleInput = document.getElementById('role');
     const usernameInput = document.getElementById('username');
+    const passwordInput = document.getElementById('password');
     const labelUser = document.getElementById('labelUser');
     const hintUser = document.getElementById('hintUser');
     const formLogin = document.getElementById('formLogin');
@@ -75,11 +77,16 @@
     function updateLoginLabel() {
         const role = roleInput.value;
         usernameInput.value = '';
-        if (role === 'admin') {
-            labelUser.innerText = 'Email Admin';
-            usernameInput.placeholder = 'Email akun administrator';
-            hintUser.innerText = 'Gunakan akun Firebase Authentication administrator.';
-        } else if (role === 'guru') {
+        passwordInput.value = '';
+        const isAdmin = role === 'admin';
+        document.getElementById('adminHint').classList.toggle('d-none', !isAdmin);
+        document.getElementById('usernameWrap').classList.toggle('d-none', isAdmin);
+        document.getElementById('passwordWrap').classList.toggle('d-none', isAdmin);
+        document.getElementById('loginButtonLabel').innerText = isAdmin ? 'Masuk dengan Google' : 'Masuk';
+        usernameInput.required = !isAdmin;
+        passwordInput.required = !isAdmin;
+        alertError.classList.add('d-none');
+        if (role === 'guru') {
             labelUser.innerText = 'NIP Guru';
             usernameInput.placeholder = 'Masukkan NIP';
             hintUser.innerText = 'Sandi awal diberikan oleh admin dan wajib diganti saat login pertama.';
@@ -87,7 +94,7 @@
             labelUser.innerText = 'NIS Siswa';
             usernameInput.placeholder = 'Masukkan NIS';
             hintUser.innerText = 'Sandi awal diberikan oleh admin dan wajib diganti saat login pertama.';
-        } else {
+        } else if (role === 'ortu') {
             labelUser.innerText = 'Username Orang Tua';
             usernameInput.placeholder = 'Masukkan username dari admin';
             hintUser.innerText = 'Gunakan akun yang ditautkan admin ke data anak.';
@@ -95,21 +102,29 @@
     }
 
     roleInput.addEventListener('change', updateLoginLabel);
+    updateLoginLabel();
     formLogin.addEventListener('submit', async event => {
         event.preventDefault();
         const button = formLogin.querySelector('button[type="submit"]');
         button.disabled = true;
         alertError.classList.add('d-none');
         try {
-            await window.portalAuth.signIn(
-                roleInput.value,
-                usernameInput.value.trim(),
-                document.getElementById('password').value
-            );
+            if (roleInput.value === 'admin') {
+                await window.portalAuth.signInAdminWithGoogle();
+            } else {
+                await window.portalAuth.signIn(roleInput.value, usernameInput.value.trim(), passwordInput.value);
+            }
         } catch (error) {
-            alertError.innerText = error.code === 'auth/invalid-credential' || error.code === 'auth/wrong-password'
-                ? 'Username/email atau sandi tidak sesuai.'
-                : error.message || 'Login gagal. Periksa koneksi dan data akun.';
+            const messages = {
+                'auth/invalid-credential': 'Username atau sandi tidak sesuai.',
+                'auth/wrong-password': 'Username atau sandi tidak sesuai.',
+                'auth/operation-not-allowed': 'Metode login belum diaktifkan di Firebase Authentication.',
+                'auth/unauthorized-domain': 'Domain situs belum diizinkan di Firebase Authentication.',
+                'auth/popup-blocked': 'Jendela login Google diblokir browser. Izinkan pop-up lalu coba lagi.',
+                'auth/popup-closed-by-user': 'Jendela login Google ditutup sebelum login selesai.',
+                'auth/account-exists-with-different-credential': 'Akun ini sudah ada dengan metode login lain. Hubungi pengelola Firebase untuk menautkan akun.'
+            };
+            alertError.innerText = messages[error.code] || error.message || 'Login gagal. Periksa koneksi dan data akun.';
             alertError.classList.remove('d-none');
         } finally {
             button.disabled = false;
