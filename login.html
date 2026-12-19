@@ -56,7 +56,7 @@
         </form>
 
         <div class="mt-4 p-3 bg-light rounded small text-muted">
-            Ketik nama untuk memilih akun, atau masukkan NIP, NIS, atau username secara langsung.
+            Ketik nama dan pilih akun dari daftar, atau masukkan NIP, NIS, atau username secara langsung. Nama lengkap juga dapat diketik jika hanya ada satu akun dengan nama tersebut.
         </div>
     </section>
 </main>
@@ -162,13 +162,29 @@
     formLogin.addEventListener('submit', async event => {
         event.preventDefault();
         const button = formLogin.querySelector('button[type="submit"]');
+        const role = roleInput.value;
+        const entered = usernameInput.value.trim();
+        const password = passwordInput.value;
         button.disabled = true;
         alertError.classList.add('d-none');
         try {
-            if (roleInput.value === 'admin') {
+            if (role === 'admin') {
                 await window.portalAuth.signInAdminWithGoogle();
             } else {
-                await window.portalAuth.signIn(roleInput.value, usernameInput.value.trim(), passwordInput.value);
+                let identifier = entered;
+                if (!/^[a-z0-9._-]+$/i.test(entered)) {
+                    const result = await window.portalAuth.db.collection('loginDirectory')
+                        .where('searchKey', '==', `${role}:${entered.toLowerCase()}`)
+                        .limit(2).get({ source: 'server' });
+                    if (result.empty) {
+                        throw new Error('Nama tidak ditemukan. Pastikan akun sudah dibuat dan admin telah membuka halaman Kelola Data & Akun untuk sinkronisasi.');
+                    }
+                    if (result.docs.length > 1) {
+                        throw new Error('Ada beberapa akun dengan nama ini. Pilih nama dan NIP/NIS yang sesuai dari daftar.');
+                    }
+                    identifier = result.docs[0].data().identifier;
+                }
+                await window.portalAuth.signIn(role, identifier, password);
             }
         } catch (error) {
             const messages = {
