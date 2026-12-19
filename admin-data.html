@@ -34,7 +34,8 @@
             <div id="status" class="alert d-none" role="status"></div>
             <div class="alert alert-warning">
                 Pencarian login menampilkan nama dan NIP/NIS/username akun kepada publik. Sandi awal 123456 mudah ditebak.
-                <button id="syncLoginDirectory" type="button" class="btn btn-sm btn-outline-warning text-dark ms-2">Sinkronkan akun lama untuk pencarian login</button>
+                <button id="syncLoginDirectory" type="button" class="btn btn-sm btn-outline-warning text-dark ms-2">Sinkronkan akun untuk pencarian login</button>
+                <div class="small mt-1">Akun disinkronkan otomatis saat halaman ini dibuka. Data guru/siswa yang belum dibuatkan akun belum bisa dipakai login.</div>
             </div>
             <ul class="nav nav-tabs mb-3" id="dataTabs">
                 <li class="nav-item"><button class="nav-link active" data-kind="guru">Guru</button></li>
@@ -150,34 +151,59 @@
         await batch.commit();
     }
 
-    document.getElementById('syncLoginDirectory').addEventListener('click', async event => {
-        const button = event.currentTarget;
-        if (!confirm('Nama dan NIP/NIS/username akun akan dapat dicari oleh publik. Lanjutkan?')) return;
+    async function syncLoginDirectory(automatic = false) {
+        const button = document.getElementById('syncLoginDirectory');
+        if (button.disabled) return;
         button.disabled = true;
         try {
-            const profiles = await db.collection('portalUsers').get();
-            const entries = [];
+            const [profiles, directory] = await Promise.all([
+                db.collection('portalUsers').get(),
+                db.collection('loginDirectory').get()
+            ]);
+            const currentEntries = new Map(directory.docs.map(doc => [doc.id, doc.data()]));
+            const pending = [];
             const invalid = [];
             profiles.docs.forEach(doc => {
                 if (!['guru', 'siswa', 'ortu'].includes(doc.data().role)) return;
                 try {
-                    entries.push({ uid: doc.id, data: window.portalAuth.loginDirectoryEntry(doc.data()) });
+                    const entry = window.portalAuth.loginDirectoryEntry(doc.data());
+                    const current = currentEntries.get(doc.id);
+                    if (!current || Object.keys(entry).some(key => current[key] !== entry[key])) pending.push(doc.id);
                 } catch (error) {
                     invalid.push(doc.id);
                 }
             });
-            for (let start = 0; start < entries.length; start += 400) {
-                const batch = db.batch();
-                entries.slice(start, start + 400).forEach(entry =>
-                    batch.set(db.collection('loginDirectory').doc(entry.uid), entry.data));
-                await batch.commit();
+            let updated = 0;
+            for (let start = 0; start < pending.length; start += 50) {
+                const ids = pending.slice(start, start + 50);
+                updated += await db.runTransaction(async transaction => {
+                    const refs = ids.map(uid => ({
+                        profile: db.collection('portalUsers').doc(uid),
+                        entry: db.collection('loginDirectory').doc(uid)
+                    }));
+                    const snapshots = await Promise.all(refs.map(ref => transaction.get(ref.profile)));
+                    let count = 0;
+                    snapshots.forEach((snapshot, index) => {
+                        if (!snapshot.exists || !['guru', 'siswa', 'ortu'].includes(snapshot.data().role)) return;
+                        transaction.set(refs[index].entry, window.portalAuth.loginDirectoryEntry(snapshot.data()));
+                        count++;
+                    });
+                    return count;
+                });
             }
-            notify(`${entries.length} akun disinkronkan.${invalid.length ? ` ${invalid.length} profil tidak lengkap: ${invalid.join(', ')}.` : ''}`, invalid.length ? 'warning' : 'success');
+            if (!automatic || updated || invalid.length) {
+                notify(`${updated} akun diperbarui untuk pencarian login.${invalid.length ? ` ${invalid.length} profil tidak lengkap: ${invalid.join(', ')}.` : ''}`, invalid.length ? 'warning' : 'success');
+            }
         } catch (error) {
-            notify(`Sinkronisasi gagal; sebagian akun mungkin sudah tersimpan: ${error.message}`);
+            notify(`Sinkronisasi pencarian login gagal; sebagian akun mungkin sudah diperbarui: ${error.message}`);
         } finally {
             button.disabled = false;
         }
+    }
+
+    document.getElementById('syncLoginDirectory').addEventListener('click', () => {
+        if (!confirm('Nama dan NIP/NIS/username akun akan dapat dicari oleh publik. Lanjutkan?')) return;
+        syncLoginDirectory();
     });
 
     function notify(message, type = 'danger') {
@@ -702,6 +728,7 @@
         if (['guru', 'siswa', 'ortu'].includes(initialTab)) {
             document.querySelector(`#dataTabs [data-kind="${initialTab}"]`).click();
         }
+        await syncLoginDirectory(true);
     } catch (error) {
         notify(`Gagal memuat data: ${error.message}`);
     }
