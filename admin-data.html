@@ -104,6 +104,14 @@
                 <button id="createSelectedAccounts" type="button" class="btn btn-sm btn-success" disabled>Buat akun terpilih (0)</button>
                 <span class="small text-muted">Pilihan tetap tersimpan saat mencari. Akun baru memakai sandi awal 123456.</span>
             </div>
+            <div class="d-flex flex-wrap align-items-center gap-3 mb-2">
+                <label class="form-check">
+                    <input id="selectAllDelete" class="form-check-input" type="checkbox">
+                    <span class="form-check-label">Pilih semua hasil pencarian untuk dihapus</span>
+                </label>
+                <button id="deleteSelected" type="button" class="btn btn-sm btn-danger" disabled>Hapus terpilih (0)</button>
+                <span class="small text-muted">Pilihan hapus terpisah dari pilihan buat akun dan tetap tersimpan saat mencari.</span>
+            </div>
             <div class="card border-0 shadow-sm">
                 <div class="table-responsive">
                     <table class="table table-hover align-middle mb-0">
@@ -128,18 +136,23 @@
     const defaultPassword = '123456';
     const state = {
         kind: 'guru', editId: null, records: { guru: [], siswa: [], ortu: [] },
-        students: [], selectedNis: new Set(), selectedAccounts: { guru: new Set(), siswa: new Set() }, busy: false
+        students: [], selectedNis: new Set(), selectedAccounts: { guru: new Set(), siswa: new Set() },
+        selectedDelete: { guru: new Set(), siswa: new Set(), ortu: new Set() }, busy: false
     };
     const form = document.getElementById('recordForm');
     const statusBox = document.getElementById('status');
     const search = document.getElementById('searchRecords');
     const headers = {
-        guru: ['Pilih', 'NIP', 'Nama', 'Mapel', 'Kelas', 'Akun', 'Aksi'],
-        siswa: ['Pilih', 'NIS', 'Nama', 'Kelas', 'Akun', 'Aksi'],
-        ortu: ['Username', 'Nama', 'Anak tertaut', 'Aksi']
+        guru: ['Pilih buat akun', 'Pilih hapus', 'NIP', 'Nama', 'Mapel', 'Kelas', 'Akun', 'Aksi'],
+        siswa: ['Pilih buat akun', 'Pilih hapus', 'NIS', 'Nama', 'Kelas', 'Akun', 'Aksi'],
+        ortu: ['Pilih hapus', 'Username', 'Nama', 'Anak tertaut', 'Aksi']
     };
 
     document.getElementById('logout').addEventListener('click', () => window.portalAuth.logout());
+
+    function recordId(kind, record) {
+        return String(kind === 'guru' ? record.nip : kind === 'siswa' ? record.NIS : record.uid);
+    }
 
     async function updateUserProfile(uid, changes) {
         const ref = db.collection('portalUsers').doc(uid);
@@ -305,6 +318,20 @@
         const records = state.records[state.kind].filter(record =>
             Object.values(record).join(' ').toLowerCase().includes(term)
         );
+        const selectedDelete = state.selectedDelete[state.kind];
+        const existingIds = new Set(state.records[state.kind].map(record => recordId(state.kind, record)));
+        for (const id of selectedDelete) {
+            if (!existingIds.has(id)) selectedDelete.delete(id);
+        }
+        const visibleIdsForDelete = records.map(record => recordId(state.kind, record));
+        const selectedVisibleForDelete = visibleIdsForDelete.filter(id => selectedDelete.has(id)).length;
+        const selectAllDelete = document.getElementById('selectAllDelete');
+        selectAllDelete.disabled = state.busy || visibleIdsForDelete.length === 0;
+        selectAllDelete.checked = visibleIdsForDelete.length > 0 && selectedVisibleForDelete === visibleIdsForDelete.length;
+        selectAllDelete.indeterminate = selectedVisibleForDelete > 0 && selectedVisibleForDelete < visibleIdsForDelete.length;
+        const deleteSelected = document.getElementById('deleteSelected');
+        deleteSelected.disabled = state.busy || selectedDelete.size === 0;
+        deleteSelected.textContent = `Hapus terpilih (${selectedDelete.size})`;
         if (state.kind !== 'ortu') {
             const selected = state.selectedAccounts[state.kind];
             const eligible = state.records[state.kind].filter(record => !record.accountUid);
@@ -342,7 +369,7 @@
                     checkbox.type = 'checkbox';
                     checkbox.className = 'form-check-input';
                     checkbox.disabled = state.busy;
-                    checkbox.setAttribute('aria-label', `Pilih ${record.nama || record.Nama || id}`);
+                    checkbox.setAttribute('aria-label', `Pilih ${record.nama || record.Nama || id} untuk buat akun`);
                     checkbox.checked = state.selectedAccounts[state.kind].has(id);
                     checkbox.addEventListener('change', () => {
                         if (checkbox.checked) state.selectedAccounts[state.kind].add(id);
@@ -352,6 +379,20 @@
                     cell.append(checkbox);
                 }
             }
+            const deleteCell = row.insertCell();
+            const id = recordId(state.kind, record);
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.className = 'form-check-input';
+            checkbox.disabled = state.busy;
+            checkbox.setAttribute('aria-label', `Pilih ${record.nama || record.Nama || record.name || id} untuk dihapus`);
+            checkbox.checked = selectedDelete.has(id);
+            checkbox.addEventListener('change', () => {
+                if (checkbox.checked) selectedDelete.add(id);
+                else selectedDelete.delete(id);
+                renderTable();
+            });
+            deleteCell.append(checkbox);
             const values = state.kind === 'guru'
                 ? [record.nip, record.nama, record.mapel, record.kelas, record.accountUid ? 'Aktif' : 'Belum ada']
                 : state.kind === 'siswa'
@@ -428,88 +469,113 @@
         renderTable();
     }
 
-    async function deleteRecord(record) {
-        if (state.busy) return;
+    async function removeRecordData(kind, record) {
+        const id = recordId(kind, record);
+        const operations = new Map();
+        const addOperation = (collection, docId, action, data = null) => {
+            const ref = db.collection(collection).doc(docId);
+            operations.set(`${collection}/${docId}`, { ref, action, data });
+        };
+        if (kind === 'siswa') {
+            const [parentRecords, parentProfiles] = await Promise.all([
+                db.collection('parents').where('linkedNis', 'array-contains', id).get(),
+                db.collection('portalUsers').where('linkedNis', 'array-contains', id).get()
+            ]);
+            parentRecords.docs.forEach(doc => {
+                addOperation('parents', doc.id, 'update', {
+                    linkedNis: firebase.firestore.FieldValue.arrayRemove(id)
+                });
+            });
+            parentProfiles.docs.forEach(doc => {
+                if (doc.data().role !== 'ortu') return;
+                addOperation('portalUsers', doc.id, 'update', {
+                    linkedNis: firebase.firestore.FieldValue.arrayRemove(id)
+                });
+            });
+        }
+        const accountUids = new Set();
+        const accountUid = kind === 'ortu' ? record.uid : record.accountUid;
+        if (accountUid) accountUids.add(accountUid);
+        if (kind === 'guru' || kind === 'siswa') {
+            const identifierField = kind === 'guru' ? 'nip' : 'nis';
+            const profiles = await db.collection('portalUsers').where(identifierField, '==', id).get();
+            profiles.docs.forEach(doc => {
+                if (doc.data().role === kind) accountUids.add(doc.id);
+            });
+        }
+        accountUids.forEach(uid => {
+            addOperation('portalUsers', uid, 'delete');
+            addOperation('loginDirectory', uid, 'delete');
+        });
+        addOperation(kind === 'guru' ? 'teachers' : kind === 'siswa' ? 'students' : 'parents', id, 'delete');
+        const writes = [...operations.values()];
+        for (let start = 0; start < writes.length; start += 400) {
+            const batch = db.batch();
+            writes.slice(start, start + 400).forEach(({ ref, action, data }) => {
+                if (action === 'delete') batch.delete(ref);
+                else batch.update(ref, data);
+            });
+            await batch.commit();
+        }
+    }
+
+    async function deleteRecords(records) {
+        if (state.busy || !records.length) return;
         const kind = state.kind;
-        const id = String(kind === 'guru' ? record.nip : kind === 'siswa' ? record.NIS : record.uid);
-        const name = String(kind === 'guru' ? record.nama : kind === 'siswa' ? record.Nama : record.name || id);
         const label = kind === 'ortu' ? 'orang tua' : kind;
         const warning = kind === 'siswa'
             ? 'Riwayat absensi dan pengumpulan tugas tidak ikut dihapus, tetapi tautan anak dari akun orang tua akan dihapus.'
             : kind === 'guru'
                 ? 'Data tugas dan kelas online yang sudah dibuat tidak ikut dihapus.'
                 : 'Tautan dan profil aplikasi orang tua ini akan dihapus.';
-        if (!confirm(`Hapus data ${label} ${name} (${id})?\n\n${warning}\nProfil aplikasi dan data pencarian login terkait juga akan dihapus. Kredensial Firebase Authentication tidak dapat dihapus dari halaman ini.`)) return;
-
-        const operations = new Map();
-        const addOperation = (collection, docId, action, data = null) => {
-            const ref = db.collection(collection).doc(docId);
-            operations.set(`${collection}/${docId}`, { ref, action, data });
-        };
-        const collection = kind === 'guru' ? 'teachers' : kind === 'siswa' ? 'students' : 'parents';
-        addOperation(collection, id, 'delete');
-        const accountUid = kind === 'ortu' ? record.uid : record.accountUid;
-        if (accountUid) {
-            addOperation('portalUsers', accountUid, 'delete');
-            addOperation('loginDirectory', accountUid, 'delete');
-        }
+        const names = records.slice(0, 10).map(record =>
+            `${record.nama || record.Nama || record.name || '-'} (${recordId(kind, record)})`
+        ).join('\n');
+        const remaining = records.length > 10 ? `\n... dan ${records.length - 10} data lainnya.` : '';
+        if (!confirm(`Hapus ${records.length} data ${label} berikut, termasuk pilihan yang tidak terlihat dalam pencarian?\n${names}${remaining}\n\n${warning}\nProfil aplikasi dan data pencarian login terkait juga akan dihapus. Kredensial Firebase Authentication tidak dapat dihapus dari halaman ini.`)) return;
 
         state.busy = true;
         const controls = [...document.querySelectorAll('main button, main input, main select')];
         const previouslyDisabled = controls.map(control => control.disabled);
         controls.forEach(control => { control.disabled = true; });
         renderTable();
+        let completed = 0;
+        let failure = '';
+        let resetEditing = false;
         try {
-            if (kind === 'guru' || kind === 'siswa') {
-                const identifierField = kind === 'guru' ? 'nip' : 'nis';
-                const profiles = await db.collection('portalUsers').where(identifierField, '==', id).get();
-                profiles.docs.forEach(doc => {
-                    if (doc.data().role !== kind) return;
-                    addOperation('portalUsers', doc.id, 'delete');
-                    addOperation('loginDirectory', doc.id, 'delete');
-                });
+            for (const record of records) {
+                const id = recordId(kind, record);
+                notify(`Menghapus ${completed + 1} dari ${records.length} data ${label}. Jangan tutup halaman.`, 'info');
+                try {
+                    await removeRecordData(kind, record);
+                    state.selectedDelete[kind].delete(id);
+                    if (state.editId === id) resetEditing = true;
+                    completed++;
+                } catch (error) {
+                    failure = `${id}: ${error.message}`;
+                    break;
+                }
             }
-            if (kind === 'siswa') {
-                const [parentRecords, parentProfiles] = await Promise.all([
-                    db.collection('parents').where('linkedNis', 'array-contains', id).get(),
-                    db.collection('portalUsers').where('role', '==', 'ortu')
-                        .where('linkedNis', 'array-contains', id).get()
-                ]);
-                parentRecords.docs.forEach(doc => {
-                    addOperation('parents', doc.id, 'update', {
-                        linkedNis: (doc.data().linkedNis || []).filter(nis => String(nis) !== id)
-                    });
-                });
-                parentProfiles.docs.forEach(doc => {
-                    addOperation('portalUsers', doc.id, 'update', {
-                        linkedNis: (doc.data().linkedNis || []).filter(nis => String(nis) !== id)
-                    });
-                });
-            }
-
-            const writes = [...operations.values()];
-            for (let start = 0; start < writes.length; start += 400) {
-                const batch = db.batch();
-                writes.slice(start, start + 400).forEach(({ ref, action, data }) => {
-                    if (action === 'delete') batch.delete(ref);
-                    else batch.update(ref, data);
-                });
-                await batch.commit();
-            }
-            await reloadData();
-            notify(`Data ${label} ${name} berhasil dihapus. Riwayat yang disebutkan di atas tetap tersimpan.`, 'success');
-        } catch (error) {
-            notify(`Penghapusan data ${label} gagal atau hanya selesai sebagian: ${error.message}. Muat ulang daftar dan periksa data terkait sebelum mencoba lagi.`);
             try {
                 await reloadData();
-            } catch (reloadError) {
-                notify(`Penghapusan gagal: ${error.message}. Daftar juga gagal dimuat ulang: ${reloadError.message}`);
+            } catch (error) {
+                failure += `${failure ? ' ' : ''}Gagal memuat ulang daftar: ${error.message}.`;
+            }
+            if (failure) {
+                notify(`${completed} dari ${records.length} data ${label} selesai dihapus. Penghapusan berhenti pada ${failure} Data yang gagal mungkin terhapus sebagian; muat ulang dan periksa sebelum mencoba lagi.`, 'warning');
+            } else {
+                notify(`${completed} data ${label} berhasil dihapus. Riwayat yang disebutkan pada konfirmasi tetap tersimpan.`, 'success');
             }
         } finally {
             controls.forEach((control, index) => { control.disabled = previouslyDisabled[index]; });
             state.busy = false;
+            if (resetEditing) resetForm();
             renderTable();
         }
+    }
+
+    function deleteRecord(record) {
+        return deleteRecords([record]);
     }
 
     document.getElementById('dataTabs').addEventListener('click', event => {
@@ -522,6 +588,23 @@
     document.getElementById('cancelEdit').addEventListener('click', resetForm);
     search.addEventListener('input', renderTable);
     document.getElementById('searchChildren').addEventListener('input', () => fillChildOptions());
+    document.getElementById('selectAllDelete').addEventListener('change', event => {
+        const selected = state.selectedDelete[state.kind];
+        const term = search.value.trim().toLowerCase();
+        state.records[state.kind]
+            .filter(record => Object.values(record).join(' ').toLowerCase().includes(term))
+            .forEach(record => {
+                const id = recordId(state.kind, record);
+                if (event.target.checked) selected.add(id);
+                else selected.delete(id);
+            });
+        renderTable();
+    });
+    document.getElementById('deleteSelected').addEventListener('click', () => {
+        const kind = state.kind;
+        const selected = state.selectedDelete[kind];
+        deleteRecords(state.records[kind].filter(record => selected.has(recordId(kind, record))));
+    });
     document.getElementById('selectAllAccounts').addEventListener('change', event => {
         const selected = state.selectedAccounts[state.kind];
         const term = search.value.trim().toLowerCase();
