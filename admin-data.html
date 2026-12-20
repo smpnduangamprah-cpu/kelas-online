@@ -72,6 +72,7 @@
                         <div class="col-md-6" id="classWrap">
                             <label for="className" class="form-label">Kelas / rombel</label>
                             <input id="className" class="form-control" placeholder="Contoh: 7A, 7B">
+                            <div class="form-text">Guru: pisahkan rombel yang diajar dengan koma, misalnya 8A, 8B, 8C. Siswa: isi satu rombel. Samakan dengan data kelas siswa.</div>
                         </div>
                         <div class="col-md-6 d-none" id="childrenWrap">
                             <label for="searchChildren" class="form-label">Cari anak</label>
@@ -699,7 +700,7 @@
     document.getElementById('downloadTemplate').addEventListener('click', () => {
         try {
             const templates = {
-                guru: [['NIP', 'Nama', 'Mapel', 'Kelas'], ['001234', 'Contoh Guru', 'Matematika', '7A']],
+                guru: [['NIP', 'Nama', 'Mapel', 'Kelas'], ['001234', 'Contoh Guru', 'Matematika', '8A, 8B, 8C']],
                 siswa: [['NIS', 'Nama', 'Kelas'], ['001234', 'Contoh Siswa', '7A']],
                 ortu: [['Username', 'Nama', 'NIS'], ['ortu.contoh', 'Contoh Orang Tua', '001234;001235']]
             };

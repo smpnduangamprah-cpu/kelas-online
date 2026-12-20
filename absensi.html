@@ -46,6 +46,7 @@
                 </div>
             </div>
             <div id="status" class="alert d-none" role="status"></div>
+            <div id="classWarning" class="alert alert-warning d-none" role="status"></div>
             <section class="card border-0 shadow-sm mb-4">
                 <div class="card-header bg-white fw-bold">Absensi harian</div>
                 <div class="table-responsive">
@@ -93,6 +94,7 @@
     const dateInput = document.getElementById('attendanceDate');
     const searchInput = document.getElementById('searchStudents');
     const attendanceClass = document.getElementById('attendanceClass');
+    let availableClasses = [];
     let renderVersion = 0;
     const today = new Date();
     dateInput.value = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
@@ -123,9 +125,19 @@
     if (canEdit) {
         try {
             const students = await getStudents();
-            const classes = [...new Set(students.map(student => String(student.Kelas || '').trim()).filter(Boolean))]
-                .sort((a, b) => a.localeCompare(b, 'id', { numeric: true }));
-            if (!classes.length) showError('Belum ada rombel. Isi kelas pada data siswa terlebih dahulu.');
+            const teacherInfo = role === 'guru' ? await window.portalAuth.teacherClasses(session, students) : null;
+            const classes = teacherInfo ? teacherInfo.classes
+                : [...new Set(students.map(student => String(student.Kelas || '').trim()).filter(Boolean))]
+                    .sort((a, b) => a.localeCompare(b, 'id', { numeric: true }));
+            availableClasses = classes;
+            if (teacherInfo?.unmatched.length) {
+                const warning = document.getElementById('classWarning');
+                warning.textContent = `Rombel guru tidak ditemukan pada data siswa: ${teacherInfo.unmatched.join(', ')}. Hubungi admin.`;
+                warning.classList.remove('d-none');
+            }
+            if (!classes.length) showError(role === 'guru'
+                ? 'Tidak ada rombel guru yang cocok dengan data siswa. Hubungi admin.'
+                : 'Belum ada rombel. Isi kelas pada data siswa terlebih dahulu.');
             classes.forEach(name => {
                 [attendanceClass, ...(role === 'admin' ? [document.getElementById('recapClass')] : [])].forEach(select => {
                     const option = document.createElement('option');
@@ -286,6 +298,10 @@
             cell.textContent = 'Pilih rombel terlebih dahulu untuk melihat absensi.';
             return;
         }
+        if (canEdit && !availableClasses.includes(selectedClass)) {
+            showError('Rombel tidak tersedia. Muat ulang halaman.');
+            return;
+        }
         try {
             const students = await getStudents();
             if (version !== renderVersion) return;
@@ -350,6 +366,16 @@
                     select.addEventListener('change', async () => {
                         select.disabled = true;
                         try {
+                            if (role === 'guru') {
+                                const studentDoc = await db.collection('students').doc(String(student.NIS)).get();
+                                if (!studentDoc.exists || String(studentDoc.data().Kelas || '').trim() !== selectedClass) {
+                                    throw new Error('Data kelas siswa telah berubah. Muat ulang halaman.');
+                                }
+                                const current = await window.portalAuth.teacherClasses(session, [studentDoc.data()]);
+                                if (!current.classes.includes(selectedClass)) {
+                                    throw new Error('Kelas guru telah berubah atau tidak lagi tersedia. Muat ulang halaman.');
+                                }
+                            }
                             await db.collection('attendance').doc(`${date}_${student.NIS}`).set({
                                 date,
                                 nis: String(student.NIS),

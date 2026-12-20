@@ -21,6 +21,23 @@
         return snapshot.exists ? { uid, ...snapshot.data() } : null;
     }
 
+    async function teacherClasses(profile, students) {
+        if (!profile.nip) throw new Error('NIP guru tidak ditemukan. Hubungi admin.');
+        const teacher = await db.collection('teachers').doc(String(profile.nip)).get();
+        if (!teacher.exists) throw new Error('Data guru tidak ditemukan. Hubungi admin.');
+        const assigned = [...new Set(String(teacher.data().kelas || '').split(/[,;\n]+/)
+            .map(value => value.trim()).filter(Boolean))];
+        if (!assigned.length) throw new Error('Kelas guru belum diisi. Hubungi admin.');
+        const normalize = value => value.replace(/\s+/g, '').toLocaleUpperCase('id');
+        const keys = new Set(assigned.map(normalize));
+        const classes = [...new Set(students.map(student => String(student.Kelas || '').trim())
+            .filter(name => name && keys.has(normalize(name))))]
+            .sort((a, b) => a.localeCompare(b, 'id', { numeric: true }));
+        const studentKeys = new Set(classes.map(normalize));
+        const unmatched = assigned.filter(name => !studentKeys.has(normalize(name)));
+        return { classes, unmatched, teacher: teacher.data() };
+    }
+
     async function findAccount(role, username) {
         const snapshot = await db.collection('portalUsers')
             .where('username', '==', String(username).trim().toLowerCase())
@@ -227,6 +244,7 @@
         signIn,
         signInAdminWithGoogle,
         getProfile,
+        teacherClasses,
         findAccount,
         loginDirectoryEntry,
         requireUser,

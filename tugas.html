@@ -55,6 +55,7 @@
                             <label class="form-label">Kelas sasaran</label>
                             <div id="targetClasses" class="border rounded p-2" style="max-height: 180px; overflow-y: auto"></div>
                             <div class="form-text">Pilih setidaknya satu rombel yang terdaftar pada data siswa.</div>
+                            <div id="classWarning" class="form-text text-danger" role="status"></div>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label" for="description">Instruksi</label>
@@ -92,6 +93,7 @@
     let submissions = [];
     let students = [];
     let searchTerm = '';
+    let availableClasses = [];
 
     document.getElementById('roleLabel').innerText = role.toUpperCase();
     document.getElementById('userLabel').innerText = `Login sebagai ${session.name || session.username || role}`;
@@ -114,12 +116,16 @@
     if (role === 'ortu') searchInput.placeholder = 'Cari judul, mapel, atau nama anak';
 
     async function loadTaskOptions() {
-        const [studentSnapshot, teacherSnapshot] = await Promise.all([
-            db.collection('students').get(),
-            role === 'guru' ? db.collection('teachers').doc(String(session.nip)).get() : Promise.resolve(null)
-        ]);
-        const classes = [...new Set(studentSnapshot.docs.map(doc => String(doc.data().Kelas || '').trim()).filter(Boolean))]
-            .sort((a, b) => a.localeCompare(b, 'id', { numeric: true }));
+        const studentSnapshot = await db.collection('students').get();
+        const studentRecords = studentSnapshot.docs.map(doc => doc.data());
+        const teacherInfo = role === 'guru' ? await window.portalAuth.teacherClasses(session, studentRecords) : null;
+        const classes = teacherInfo ? teacherInfo.classes
+            : [...new Set(studentRecords.map(student => String(student.Kelas || '').trim()).filter(Boolean))]
+                .sort((a, b) => a.localeCompare(b, 'id', { numeric: true }));
+        availableClasses = classes;
+        document.getElementById('classWarning').textContent = teacherInfo?.unmatched.length
+            ? `Rombel guru tidak ditemukan pada data siswa: ${teacherInfo.unmatched.join(', ')}. Hubungi admin.`
+            : '';
         const container = document.getElementById('targetClasses');
         container.replaceChildren();
         classes.forEach(name => {
@@ -135,7 +141,9 @@
             label.append(checkbox, text);
             container.append(label);
         });
-        if (!classes.length) container.textContent = 'Belum ada rombel pada data siswa.';
+        if (!classes.length) container.textContent = role === 'guru'
+            ? 'Tidak ada rombel guru yang cocok dengan data siswa. Hubungi admin.'
+            : 'Belum ada rombel pada data siswa.';
 
         const subject = document.getElementById('subject');
         const adminSubject = document.getElementById('adminSubject');
@@ -145,8 +153,7 @@
             adminSubject.classList.remove('d-none');
             adminSubject.required = true;
         } else {
-            if (!teacherSnapshot.exists) throw new Error('Data guru tidak ditemukan. Hubungi admin.');
-            const subjects = [...new Set(String(teacherSnapshot.data().mapel || '').split(',').map(value => value.trim()).filter(Boolean))];
+            const subjects = [...new Set(String(teacherInfo.teacher.mapel || '').split(',').map(value => value.trim()).filter(Boolean))];
             subject.replaceChildren(new Option('Pilih mata pelajaran', ''));
             subjects.forEach(name => subject.append(new Option(name, name)));
             if (!subjects.length) throw new Error('Mata pelajaran guru belum diisi. Hubungi admin.');
@@ -406,6 +413,10 @@
             showStatus('Pilih setidaknya satu kelas sasaran.');
             return;
         }
+        if (targetClasses.some(name => !availableClasses.includes(name))) {
+            showStatus('Kelas sasaran tidak tersedia. Muat ulang halaman.');
+            return;
+        }
         const task = {
             subject: document.getElementById(role === 'admin' ? 'adminSubject' : 'subject').value.trim(),
             title: document.getElementById('title').value.trim(),
@@ -424,6 +435,12 @@
         let saved = false;
         try {
             const studentSnapshot = await db.collection('students').get();
+            if (role === 'guru') {
+                const current = await window.portalAuth.teacherClasses(session, studentSnapshot.docs.map(doc => doc.data()));
+                if (targetClasses.some(name => !current.classes.includes(name))) {
+                    throw new Error('Kelas guru telah berubah atau tidak lagi tersedia. Muat ulang halaman.');
+                }
+            }
             task.targetNis = studentSnapshot.docs
                 .filter(doc => task.targetClasses.includes(String(doc.data().Kelas || '').trim()))
                 .map(doc => doc.id);
