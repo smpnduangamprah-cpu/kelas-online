@@ -82,7 +82,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
 <script src="firebase-sync.js"></script>
-<script src="portal-auth.js"></script>
+<script src="portal-auth.js?v=teacher-classes-1"></script>
 <script>
 (async () => {
     const session = await window.portalAuth.requireUser(['admin', 'guru', 'siswa', 'ortu']);
@@ -124,6 +124,9 @@
 
     if (canEdit) {
         try {
+            if (role === 'guru' && typeof window.portalAuth.teacherClasses !== 'function') {
+                throw new Error('Skrip portal belum diperbarui. Pastikan portal-auth.js terbaru sudah diunggah, lalu muat ulang halaman.');
+            }
             const students = await getStudents();
             const teacherInfo = role === 'guru' ? await window.portalAuth.teacherClasses(session, students) : null;
             const classes = teacherInfo ? teacherInfo.classes
