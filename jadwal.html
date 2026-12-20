@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jadwal & Penugasan - SMPN 2 Ngamprah</title>
+    <link rel="icon" type="image/png" href="icon.png">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="sidebar.css" rel="stylesheet">
+    <style>body { background: #f4f7f6; }</style>
+</head>
+<body>
+<div class="container-fluid">
+    <div class="row">
+        <nav class="col-md-3 col-lg-2 sidebar p-3">
+            <div class="text-center mb-2"><img src="icon.png" alt="Logo SMPN 2 Ngamprah" width="64" height="64" style="object-fit: contain"></div>
+            <h5 class="text-white text-center mb-1">SMPN 2 Ngamprah</h5>
+            <div class="text-center mb-4"><span id="roleLabel" class="badge bg-warning text-dark"></span></div>
+            <div id="navigation"></div>
+            <button id="logout" class="btn btn-link text-warning text-decoration-none mt-3">Keluar</button>
+        </nav>
+        <main class="col-md-9 col-lg-10 px-md-4 py-4">
+            <h1 class="h3 mb-1">Jadwal & Penugasan</h1>
+            <p class="text-muted">Jadwal pelajaran, wali kelas, piket kegiatan, dan tugas tambahan guru.</p>
+            <div id="status" class="alert d-none" role="status"></div>
+
+            <section id="editor" class="card border-0 shadow-sm mb-4 d-none">
+                <div class="card-header bg-white fw-bold" id="formTitle">Tambah jadwal atau penugasan</div>
+                <div class="card-body">
+                    <p class="small text-muted">Rombel diambil dari data siswa. Wali kelas hanya dapat ditetapkan satu orang per rombel.</p>
+                    <form id="scheduleForm" class="row g-3">
+                        <div class="col-md-4">
+                            <label for="type" class="form-label">Jenis</label>
+                            <select id="type" class="form-select" required>
+                                <option value="pelajaran">Jadwal pelajaran</option>
+                                <option value="wali">Wali kelas</option>
+                                <option value="piket">Piket kegiatan</option>
+                                <option value="tambahan">Tugas tambahan</option>
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <label for="teacherSearch" class="form-label">Cari dan pilih guru</label>
+                            <input id="teacherSearch" type="search" class="form-control mb-2" placeholder="Ketik nama atau NIP guru">
+                            <div id="teacherChoices" class="border rounded p-2" style="max-height: 180px; overflow-y: auto"></div>
+                            <div id="teacherSummary" class="form-text" aria-live="polite"></div>
+                            <div class="form-text">Pilih beberapa guru untuk jadwal, piket, atau tugas tambahan. Wali kelas dan data yang sedang diubah hanya dapat dipilih satu guru.</div>
+                        </div>
+                        <div id="classWrap" class="col-md-4">
+                            <label for="className" class="form-label">Rombel</label>
+                            <select id="className" class="form-select"><option value="">Pilih rombel</option></select>
+                            <div id="classHint" class="form-text d-none">Untuk mengubah rombel wali kelas, hapus penugasan ini lalu tambah yang baru.</div>
+                        </div>
+                        <div id="dayWrap" class="col-md-4">
+                            <label for="day" class="form-label">Hari</label>
+                            <select id="day" class="form-select"><option value="">Pilih hari</option><option>Senin</option><option>Selasa</option><option>Rabu</option><option>Kamis</option><option>Jumat</option><option>Sabtu</option><option>Minggu</option></select>
+                        </div>
+                        <div id="startWrap" class="col-md-4">
+                            <label for="start" class="form-label">Jam mulai</label>
+                            <input id="start" type="time" class="form-control">
+                        </div>
+                        <div id="endWrap" class="col-md-4">
+                            <label for="end" class="form-label">Jam selesai</label>
+                            <input id="end" type="time" class="form-control">
+                        </div>
+                        <div id="titleWrap" class="col-md-8">
+                            <label id="titleLabel" for="title" class="form-label">Mata pelajaran</label>
+                            <input id="title" class="form-control" maxlength="160">
+                        </div>
+                        <div id="teacherTasksWrap" class="col-12 d-none">
+                            <div class="form-label">Tugas tambahan untuk setiap guru</div>
+                            <div id="teacherTasks"></div>
+                        </div>
+                        <div class="col-12">
+                            <label for="notes" class="form-label">Keterangan (opsional)</label>
+                            <textarea id="notes" class="form-control" rows="2" maxlength="1000"></textarea>
+                        </div>
+                        <div class="col-12 d-flex gap-2">
+                            <button id="save" type="submit" class="btn btn-primary" disabled>Simpan</button>
+                            <button id="cancel" type="button" class="btn btn-outline-secondary d-none">Batal edit</button>
+                        </div>
+                    </form>
+                </div>
+            </section>
+
+            <div class="d-flex flex-wrap gap-2 mb-3">
+                <select id="filterType" class="form-select" style="max-width: 240px" aria-label="Filter jenis">
+                    <option value="">Semua jenis</option><option value="pelajaran">Jadwal pelajaran</option><option value="wali">Wali kelas</option><option value="piket">Piket kegiatan</option><option value="tambahan">Tugas tambahan</option>
+                </select>
+                <input id="search" class="form-control" style="max-width: 360px" type="search" placeholder="Cari guru, rombel, hari, atau kegiatan" aria-label="Cari jadwal dan penugasan">
+            </div>
+            <div class="card border-0 shadow-sm"><div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light"><tr><th>Jenis</th><th>Hari / waktu</th><th>Rombel / kegiatan</th><th>Guru</th><th>Keterangan</th><th id="actionsHeader" class="d-none">Aksi</th></tr></thead>
+                    <tbody id="scheduleRows"></tbody>
+                </table>
+            </div></div>
+        </main>
+    </div>
+</div>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+<script src="firebase-sync.js"></script>
+<script src="portal-auth.js"></script>
+<script>
+(async () => {
+    const session = await window.portalAuth.requireUser(['admin', 'guru']);
+    if (!session) return;
+    const { db } = window.portalAuth;
+    const isAdmin = session.role === 'admin';
+    const byId = id => document.getElementById(id);
+    const form = byId('scheduleForm');
+    const type = byId('type');
+    const className = byId('className');
+    const save = byId('save');
+    const rows = byId('scheduleRows');
+    const labels = { pelajaran: 'Jadwal pelajaran', wali: 'Wali kelas', piket: 'Piket kegiatan', tambahan: 'Tugas tambahan' };
+    const days = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
+    let records = [];
+    let teachers = [];
+    let classes = [];
+    let editId = null;
+    let busy = false;
+    let mustReload = false;
+    const selectedTeachers = new Set();
+    const teacherTasks = new Map();
+
+    byId('roleLabel').innerText = session.role.toUpperCase();
+    byId('navigation').innerHTML = [
+        ['index.html', 'Dashboard', 'admin,guru'],
+        ['admin-data.html', 'Kelola Data & Akun', 'admin'],
+        ['migrasi-data.html', 'Migrasi Data Lama', 'admin'],
+        ['tugas.html', 'Tugas & Pengumpulan', 'admin,guru'],
+        ['absensi.html', 'Absensi', 'admin,guru'],
+        ['jadwal.html', 'Jadwal & Penugasan', 'admin,guru'],
+        ['kelas.html', 'Kelas Online', 'admin,guru']
+    ].filter(([, , roles]) => roles.split(',').includes(session.role))
+        .map(([href, label]) => `<a href="${href}" ${href === 'jadwal.html' ? 'class="active"' : ''}>${label}</a>`)
+        .join('');
+    byId('logout').addEventListener('click', () => window.portalAuth.logout());
+    if (isAdmin) {
+        byId('editor').classList.remove('d-none');
+        byId('actionsHeader').classList.remove('d-none');
+    }
+
+    function showStatus(message, kind = 'danger') {
+        byId('status').className = `alert alert-${kind}`;
+        byId('status').innerText = message;
+    }
+
+    function updateFields() {
+        const selected = type.value;
+        const visible = {
+            className: selected === 'pelajaran' || selected === 'wali',
+            day: selected === 'pelajaran' || selected === 'piket',
+            start: selected === 'pelajaran',
+            end: selected === 'pelajaran',
+            title: selected === 'pelajaran' || selected === 'piket'
+        };
+        Object.entries(visible).forEach(([name, show]) => {
+            byId(`${name === 'className' ? 'class' : name}Wrap`).classList.toggle('d-none', !show);
+            byId(name).required = show;
+        });
+        className.disabled = selected === 'wali' && editId !== null;
+        byId('classHint').classList.toggle('d-none', !className.disabled);
+        byId('teacherTasksWrap').classList.toggle('d-none', selected !== 'tambahan');
+        byId('titleLabel').textContent = selected === 'pelajaran' ? 'Mata pelajaran'
+            : 'Kegiatan (misalnya upacara atau senam pagi)';
+        renderTeacherTasks();
+    }
+
+    function renderTeacherTasks() {
+        const container = byId('teacherTasks');
+        container.replaceChildren();
+        if (type.value !== 'tambahan') return;
+        const chosen = teachers.filter(item => selectedTeachers.has(item.nip));
+        if (!chosen.length) {
+            container.textContent = 'Pilih guru terlebih dahulu.';
+            return;
+        }
+        chosen.forEach((item, index) => {
+            const group = document.createElement('div');
+            group.className = 'mb-2';
+            const label = document.createElement('label');
+            label.className = 'form-label';
+            label.htmlFor = `teacherTask${index}`;
+            label.textContent = `${item.name || '(nama kosong)'} (${item.nip})`;
+            const input = document.createElement('input');
+            input.id = `teacherTask${index}`;
+            input.className = 'form-control';
+            input.maxLength = 160;
+            input.required = true;
+            input.value = teacherTasks.get(item.nip) || '';
+            input.placeholder = 'Masukkan tugas tambahan';
+            input.addEventListener('input', () => teacherTasks.set(item.nip, input.value));
+            group.append(label, input);
+            container.append(group);
+        });
+    }
+
+    function renderTeacherChoices() {
+        const container = byId('teacherChoices');
+        const term = byId('teacherSearch').value.trim().toLocaleLowerCase('id');
+        container.replaceChildren();
+        const matches = teachers.filter(item => `${item.name} ${item.nip}`.toLocaleLowerCase('id').includes(term));
+        if (!matches.length) container.textContent = 'Guru tidak ditemukan. Pastikan data guru sudah dimasukkan admin.';
+        matches.forEach(item => {
+            const label = document.createElement('label');
+            label.className = 'form-check d-block';
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.className = 'form-check-input';
+            checkbox.checked = selectedTeachers.has(item.nip);
+            checkbox.addEventListener('change', () => {
+                if (checkbox.checked) selectedTeachers.add(item.nip);
+                else selectedTeachers.delete(item.nip);
+                updateTeacherSummary();
+                renderTeacherTasks();
+            });
+            const text = document.createElement('span');
+            text.className = 'form-check-label';
+            text.textContent = `${item.name || '(nama kosong)'} (${item.nip})`;
+            label.append(checkbox, text);
+            container.append(label);
+        });
+        updateTeacherSummary();
+    }
+
+    function updateTeacherSummary() {
+        const chosen = teachers.filter(item => selectedTeachers.has(item.nip));
+        byId('teacherSummary').textContent = chosen.length
+            ? `${chosen.length} guru dipilih: ${chosen.map(item => `${item.name || '(nama kosong)'} (${item.nip})`).join(', ')}`
+            : 'Belum ada guru yang dipilih.';
+    }
+
+    function resetForm() {
+        form.reset();
+        editId = null;
+        selectedTeachers.clear();
+        teacherTasks.clear();
+        type.disabled = false;
+        byId('formTitle').textContent = 'Tambah jadwal atau penugasan';
+        byId('cancel').classList.add('d-none');
+        renderTeacherChoices();
+        updateFields();
+    }
+
+    function teacherLabel(record) {
+        const current = teachers.find(item => item.nip === record.teacherNip);
+        return current ? `${current.name} (${current.nip})` : `${record.teacherName || record.teacherNip || '-'} (guru tidak terdaftar)`;
+    }
+
+    function render() {
+        rows.replaceChildren();
+        const filter = byId('filterType').value;
+        const search = byId('search').value.trim().toLocaleLowerCase('id');
+        const visible = records.filter(record => (!filter || record.type === filter)
+            && `${labels[record.type] || record.type || ''} ${record.day || ''} ${record.start || ''} ${record.end || ''} ${record.className || ''} ${record.title || ''} ${record.notes || ''} ${teacherLabel(record)}`
+                .toLocaleLowerCase('id').includes(search));
+        visible.sort((a, b) => {
+            const aDay = days.indexOf(a.day);
+            const bDay = days.indexOf(b.day);
+            return (aDay < 0 ? 7 : aDay) - (bDay < 0 ? 7 : bDay)
+                || String(a.start || '').localeCompare(String(b.start || ''))
+                || String(a.className || '').localeCompare(String(b.className || ''), 'id', { numeric: true });
+        });
+        if (!visible.length) {
+            const cell = rows.insertRow().insertCell();
+            cell.colSpan = isAdmin ? 6 : 5;
+            cell.className = 'text-center text-muted py-4';
+            cell.textContent = 'Tidak ada jadwal atau penugasan yang cocok.';
+            return;
+        }
+        visible.forEach(record => {
+            const row = rows.insertRow();
+            const time = [record.day, record.start && record.end ? `${record.start}–${record.end}` : ''].filter(Boolean).join(' · ');
+            const detail = [record.className, record.title].filter(Boolean).join(' · ');
+            [labels[record.type] || `Jenis tidak dikenal: ${record.type || '-'}`, time || '-', detail || '-', teacherLabel(record), record.notes || '-']
+                .forEach(value => { row.insertCell().textContent = value; });
+            if (!isAdmin) return;
+            const cell = row.insertCell();
+            const edit = document.createElement('button');
+            edit.type = 'button'; edit.className = 'btn btn-sm btn-outline-primary me-1 mb-1'; edit.textContent = 'Ubah';
+            edit.addEventListener('click', () => beginEdit(record));
+            const remove = document.createElement('button');
+            remove.type = 'button'; remove.className = 'btn btn-sm btn-outline-danger mb-1'; remove.textContent = 'Hapus';
+            remove.addEventListener('click', () => removeRecord(record));
+            cell.append(edit, remove);
+        });
+    }
+
+    function fillOptions(select, placeholder, options, value) {
+        select.replaceChildren(new Option(placeholder, ''));
+        options.forEach(([id, label]) => select.append(new Option(label, id)));
+        select.value = options.some(([id]) => id === value) ? value : '';
+    }
+
+    async function loadData() {
+        const [scheduleSnapshot, teacherSnapshot, studentSnapshot] = await Promise.all([
+            db.collection('schoolSchedules').get(),
+            db.collection('teachers').get(),
+            isAdmin ? db.collection('students').get() : Promise.resolve(null)
+        ]);
+        records = scheduleSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        teachers = teacherSnapshot.docs.map(doc => ({ nip: doc.id, name: String(doc.data().nama || '').trim() }))
+            .sort((a, b) => a.name.localeCompare(b.name, 'id'));
+        if (isAdmin) {
+            classes = [...new Set(studentSnapshot.docs.map(doc => String(doc.data().Kelas || '').trim()).filter(Boolean))]
+                .sort((a, b) => a.localeCompare(b, 'id', { numeric: true }));
+            renderTeacherChoices();
+            renderTeacherTasks();
+            fillOptions(className, 'Pilih rombel', classes.map(name => [name, name]), className.value);
+        }
+        render();
+    }
+
+    function beginEdit(record) {
+        if (busy || mustReload) return;
+        if (!Object.prototype.hasOwnProperty.call(labels, record.type)) {
+            showStatus('Jenis penugasan tidak dikenal dan tidak dapat diubah.');
+            return;
+        }
+        editId = record.id;
+        type.value = record.type;
+        type.disabled = true;
+        selectedTeachers.clear();
+        teacherTasks.clear();
+        if (teachers.some(item => item.nip === record.teacherNip)) selectedTeachers.add(record.teacherNip);
+        if (record.type === 'tambahan') teacherTasks.set(record.teacherNip, record.title || '');
+        byId('teacherSearch').value = '';
+        renderTeacherChoices();
+        className.value = classes.includes(record.className) ? record.className : '';
+        byId('day').value = record.day || '';
+        byId('start').value = record.start || '';
+        byId('end').value = record.end || '';
+        byId('title').value = record.title || '';
+        byId('notes').value = record.notes || '';
+        byId('formTitle').textContent = 'Ubah jadwal atau penugasan';
+        byId('cancel').classList.remove('d-none');
+        updateFields();
+        if (!selectedTeachers.size || (['pelajaran', 'wali'].includes(record.type) && !className.value)) {
+            showStatus('Guru atau rombel pada data ini tidak lagi terdaftar. Perbarui data yang terkait sebelum menyimpan.');
+        }
+        byId('editor').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    async function removeRecord(record) {
+        if (busy || mustReload || !window.confirm('Hapus jadwal atau penugasan ini?')) return;
+        busy = true;
+        save.disabled = true;
+        let deleted = false;
+        try {
+            await db.collection('schoolSchedules').doc(record.id).delete();
+            deleted = true;
+            if (editId === record.id) resetForm();
+            await loadData();
+            showStatus('Data berhasil dihapus.', 'success');
+        } catch (error) {
+            if (deleted) mustReload = true;
+            showStatus(deleted ? `Data terhapus, tetapi daftar gagal diperbarui: ${error.message}. Muat ulang halaman.` : `Data gagal dihapus: ${error.message}`);
+        } finally {
+            busy = false;
+            save.disabled = mustReload;
+        }
+    }
+
+    type.addEventListener('change', updateFields);
+    byId('teacherSearch').addEventListener('input', renderTeacherChoices);
+    byId('cancel').addEventListener('click', resetForm);
+    byId('filterType').addEventListener('change', render);
+    byId('search').addEventListener('input', render);
+
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (!isAdmin || busy || mustReload) return;
+        const chosen = teachers.filter(item => selectedTeachers.has(item.nip));
+        const selectedType = type.value;
+        if (!chosen.length || chosen.length !== selectedTeachers.size || !Object.prototype.hasOwnProperty.call(labels, selectedType)) {
+            showStatus('Pilih guru dan jenis penugasan yang valid.');
+            return;
+        }
+        if ((selectedType === 'wali' || editId) && chosen.length !== 1) {
+            showStatus(selectedType === 'wali' ? 'Pilih satu guru sebagai wali kelas.' : 'Saat mengubah data, pilih satu guru.');
+            return;
+        }
+        const needsClass = ['pelajaran', 'wali'].includes(selectedType);
+        if (needsClass && !classes.includes(className.value)) {
+            showStatus('Pilih rombel yang terdaftar pada data siswa.');
+            return;
+        }
+        if (['pelajaran', 'piket'].includes(selectedType) && !days.includes(byId('day').value)) {
+            showStatus('Pilih hari yang valid.');
+            return;
+        }
+        if (selectedType === 'pelajaran' && (!byId('start').value || !byId('end').value || byId('start').value >= byId('end').value)) {
+            showStatus('Jam selesai harus lebih besar daripada jam mulai.');
+            return;
+        }
+        if (['pelajaran', 'piket'].includes(selectedType) && !byId('title').value.trim()) {
+            showStatus('Mata pelajaran atau kegiatan wajib diisi.');
+            return;
+        }
+        if (selectedType === 'tambahan' && chosen.some(item => !(teacherTasks.get(item.nip) || '').trim())) {
+            showStatus('Isi tugas tambahan untuk setiap guru yang dipilih.');
+            return;
+        }
+        const common = {
+            type: selectedType,
+            className: needsClass ? className.value : '',
+            day: ['pelajaran', 'piket'].includes(selectedType) ? byId('day').value : '',
+            start: selectedType === 'pelajaran' ? byId('start').value : '',
+            end: selectedType === 'pelajaran' ? byId('end').value : '',
+            notes: byId('notes').value.trim()
+        };
+        const items = chosen.map(item => ({
+            ...common,
+            teacherNip: item.nip,
+            teacherName: item.name,
+            title: selectedType === 'wali' ? '' : selectedType === 'tambahan'
+                ? teacherTasks.get(item.nip).trim() : byId('title').value.trim()
+        }));
+        busy = true;
+        save.disabled = true;
+        let savedCount = 0;
+        try {
+            const collection = db.collection('schoolSchedules');
+            if (editId) {
+                await collection.doc(editId).update(items[0]);
+                savedCount = 1;
+            } else if (selectedType === 'wali') {
+                const id = `wali_${encodeURIComponent(common.className.replace(/\s+/g, '').toLocaleUpperCase('id'))}`;
+                const ref = collection.doc(id);
+                await db.runTransaction(async transaction => {
+                    if ((await transaction.get(ref)).exists) throw new Error('Rombel ini sudah memiliki wali kelas. Ubah data wali kelas yang ada.');
+                    transaction.set(ref, items[0]);
+                });
+                savedCount = 1;
+            } else {
+                for (let start = 0; start < items.length; start += 400) {
+                    const batch = db.batch();
+                    const group = items.slice(start, start + 400);
+                    group.forEach(item => batch.set(collection.doc(), item));
+                    await batch.commit();
+                    savedCount += group.length;
+                }
+            }
+            resetForm();
+            await loadData();
+            showStatus(`${savedCount} penugasan berhasil disimpan.`, 'success');
+        } catch (error) {
+            if (savedCount) mustReload = true;
+            showStatus(savedCount
+                ? `${savedCount} dari ${items.length} penugasan tersimpan, tetapi proses belum selesai: ${error.message}. Muat ulang halaman dan periksa data sebelum menambahkan sisanya.`
+                : `Data gagal disimpan: ${error.message}`);
+        } finally {
+            busy = false;
+            save.disabled = mustReload;
+        }
+    });
+
+    updateFields();
+    try {
+        await loadData();
+        if (isAdmin) save.disabled = false;
+    } catch (error) {
+        showStatus(`Gagal memuat data: ${error.message}. Pastikan aturan Firestore terbaru sudah diterapkan.`);
+    }
+})();
+</script>
+</body>
+</html>

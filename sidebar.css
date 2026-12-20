@@ -1,0 +1,14 @@
+.sidebar { min-height: 100vh; background: #0d47a1; }
+.sidebar a {
+    color: #e3f2fd;
+    display: block;
+    padding: 8px 10px;
+    margin-bottom: 3px;
+    font-size: 0.875rem;
+    line-height: 1.4;
+    text-decoration: none;
+    border-radius: 5px;
+}
+.sidebar a:hover, .sidebar a.active { color: #fff; background: #1565c0; }
+.sidebar button { font-size: 0.875rem; }
+@media (max-width: 767.98px) { .sidebar { min-height: auto; } }
