@@ -9,6 +9,21 @@
     <link href="sidebar.css" rel="stylesheet">
     <style>
         body { background: #f4f7f6; }
+        #printReport { display: none; }
+        @page { size: A4; margin: 12mm; }
+        @media print {
+            body.printing-attendance > :not(#printReport) { display: none !important; }
+            body.printing-attendance { background: #fff !important; color: #000; }
+            body.printing-attendance #printReport { display: block; }
+            #printReport h1 { font-size: 16pt; margin: 0 0 4mm; }
+            #printReport h2 { font-size: 12pt; margin: 0 0 3mm; }
+            #printReport p { margin: 0 0 3mm; }
+            #printReport table { width: 100%; border-collapse: collapse; font-size: 10pt; }
+            #printReport th, #printReport td { border: 1px solid #777; padding: 5px; color: #000 !important; overflow-wrap: anywhere; }
+            #printReport thead { display: table-header-group; }
+            #printReport tr { break-inside: avoid; page-break-inside: avoid; }
+            #printReport .badge { color: #000 !important; background: transparent !important; padding: 0; font-size: inherit; }
+        }
     </style>
 </head>
 <body>
@@ -44,12 +59,16 @@
             </div>
             <div id="status" class="alert d-none" role="status"></div>
             <div id="classWarning" class="alert alert-warning d-none" role="status"></div>
+            <p id="printHelp" class="small text-muted d-none">Untuk menyimpan PDF, pilih “Simpan sebagai PDF” pada dialog cetak.</p>
             <section class="card border-0 shadow-sm mb-4">
-                <div class="card-header bg-white fw-bold">Absensi harian</div>
+                <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <span class="fw-bold">Absensi harian</span>
+                    <button id="printDaily" type="button" class="btn btn-sm btn-outline-primary d-none" disabled>Cetak / Simpan PDF</button>
+                </div>
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0">
+                    <table id="dailyTable" class="table table-hover align-middle mb-0">
                         <thead class="table-light">
-                            <tr><th>NIS</th><th>Nama</th><th>Kelas</th><th>Status</th><th>Waktu</th><th id="editHeader" class="d-none">Ubah status</th></tr>
+                            <tr><th>NIS</th><th>Nama</th><th>Kelas</th><th>Status</th><th>Waktu</th><th id="editHeader" class="d-none no-print">Ubah status</th></tr>
                         </thead>
                         <tbody id="attendanceRows"></tbody>
                     </table>
@@ -66,6 +85,7 @@
                     </form>
                     <p class="small text-muted mt-3 mb-2">Semester Juli–Desember atau Januari–Juni mengikuti tanggal acuan. Hanya catatan yang tersimpan dihitung; hari kosong bukan otomatis alpa. Rombel mengikuti data siswa saat ini.</p>
                     <div id="recapStatus" class="small mb-2" role="status"></div>
+                    <div class="mb-2"><button id="printRecap" type="button" class="btn btn-sm btn-outline-primary" disabled>Cetak / Simpan PDF</button></div>
                     <div id="recapResults" class="table-responsive d-none"><table class="table table-sm table-striped">
                         <thead><tr><th>NIS</th><th>Nama</th><th>Hadir</th><th>Sakit</th><th>Izin</th><th>Alpa</th><th>Belum Hadir</th></tr></thead>
                         <tbody id="recapRows"></tbody>
@@ -75,6 +95,7 @@
         </main>
     </div>
 </div>
+<div id="printReport"></div>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
@@ -91,8 +112,11 @@
     const dateInput = document.getElementById('attendanceDate');
     const searchInput = document.getElementById('searchStudents');
     const attendanceClass = document.getElementById('attendanceClass');
+    const printDaily = document.getElementById('printDaily');
     let availableClasses = [];
     let renderVersion = 0;
+    let dailyView = null;
+    let invalidateRecap = () => {};
     const today = new Date();
     dateInput.value = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
     document.getElementById('roleLabel').innerText = role.toUpperCase();
@@ -116,6 +140,8 @@
     const canEdit = role === 'admin' || role === 'guru';
     document.getElementById('editHeader').classList.toggle('d-none', !canEdit);
     document.getElementById('attendanceClassWrap').classList.toggle('d-none', !canEdit);
+    printDaily.classList.toggle('d-none', !canEdit);
+    document.getElementById('printHelp').classList.toggle('d-none', !canEdit);
     if (canEdit) searchInput.disabled = true;
     if (role === 'siswa') document.getElementById('searchStudentsWrap').classList.add('d-none');
     if (role === 'ortu') searchInput.placeholder = 'Cari nama anak atau NIS';
@@ -160,17 +186,24 @@
         const recapRows = document.getElementById('recapRows');
         const recapResults = document.getElementById('recapResults');
         const periodInput = document.getElementById('recapPeriod');
+        const printRecap = document.getElementById('printRecap');
         let recapVersion = 0;
+        let completedRecap = null;
         panel.classList.remove('d-none');
         recapDate.value = dateInput.value;
         recapStatus.textContent = 'Pilih rombel dan periode, lalu tampilkan rekap.';
 
-        [classInput, recapDate, periodInput].forEach(input => input.addEventListener('change', () => {
+        function clearRecap() {
             recapVersion++;
+            completedRecap = null;
+            printRecap.disabled = true;
             recapRows.replaceChildren();
             recapResults.classList.add('d-none');
             recapStatus.textContent = 'Pilih rombel dan periode, lalu tampilkan rekap.';
-        }));
+        }
+        invalidateRecap = clearRecap;
+        [classInput, recapDate, periodInput].forEach(input => input.addEventListener('change', clearRecap));
+        recapDate.addEventListener('input', clearRecap);
 
         function formatDate(date) {
             return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -202,12 +235,16 @@
             }
             const version = ++recapVersion;
             const selectedClass = classInput.value;
+            const selectedDate = recapDate.value;
+            const selectedPeriod = periodInput.value;
             const button = event.currentTarget.querySelector('button');
             button.disabled = true;
+            completedRecap = null;
+            printRecap.disabled = true;
             recapRows.replaceChildren();
             recapResults.classList.add('d-none');
             try {
-                const [start, end] = recapRange(recapDate.value, periodInput.value);
+                const [start, end] = recapRange(selectedDate, selectedPeriod);
                 const [students, snapshot] = await Promise.all([
                     getStudents(),
                     db.collection('attendance').where('date', '>=', start).where('date', '<=', end).get()
@@ -237,13 +274,73 @@
                 });
                 recapStatus.textContent = `Rombel ${selectedClass}: ${start} s.d. ${end} (${selectedStudents.length} siswa).`;
                 recapResults.classList.remove('d-none');
+                completedRecap = { selectedClass, selectedDate, selectedPeriod, start, end };
+                printRecap.disabled = false;
             } catch (error) {
                 if (version === recapVersion) recapStatus.textContent = `Gagal membuat rekap: ${error.message}`;
             } finally {
                 button.disabled = false;
             }
         });
+
+        printRecap.addEventListener('click', () => {
+            if (!completedRecap || classInput.value !== completedRecap.selectedClass
+                || recapDate.value !== completedRecap.selectedDate || periodInput.value !== completedRecap.selectedPeriod) {
+                clearRecap();
+                recapStatus.textContent = 'Pilihan rekap berubah. Tampilkan rekap kembali sebelum mencetak.';
+                return;
+            }
+            const periods = { week: 'Mingguan', month: 'Bulanan', semester: 'Semester' };
+            const { selectedClass, selectedPeriod, start, end } = completedRecap;
+            printAttendance(recapResults.querySelector('table'), `Rekap ${periods[selectedPeriod]}`,
+                `Rombel ${selectedClass} | ${start} s.d. ${end}`,
+                'Hanya catatan yang tersimpan dihitung; hari kosong bukan otomatis alpa. Rombel mengikuti data siswa saat ini.');
+        });
     }
+
+    function printAttendance(table, title, details, note = '') {
+        const report = document.getElementById('printReport');
+        const heading = document.createElement('h1');
+        heading.textContent = 'Rekap Absensi Siswa - SMPN 2 Ngamprah';
+        const subheading = document.createElement('h2');
+        subheading.textContent = title;
+        const metadata = document.createElement('p');
+        metadata.textContent = details;
+        const copy = table.cloneNode(true);
+        copy.querySelectorAll('.no-print').forEach(element => element.remove());
+        report.replaceChildren(heading, subheading, metadata);
+        if (note) {
+            const explanation = document.createElement('p');
+            explanation.textContent = note;
+            report.append(explanation);
+        }
+        report.append(copy);
+        document.body.classList.add('printing-attendance');
+        try {
+            window.print();
+        } catch (error) {
+            document.body.classList.remove('printing-attendance');
+            report.replaceChildren();
+            showError(`Gagal membuka dialog cetak: ${error.message}`);
+        }
+    }
+
+    window.addEventListener('afterprint', () => {
+        document.body.classList.remove('printing-attendance');
+        document.getElementById('printReport').replaceChildren();
+    });
+
+    printDaily.addEventListener('click', () => {
+        if (!dailyView || dailyView.date !== dateInput.value || dailyView.selectedClass !== attendanceClass.value
+            || dailyView.term !== searchInput.value.trim().toLowerCase()) {
+            printDaily.disabled = true;
+            showError('Pilihan absensi berubah. Tunggu daftar selesai dimuat sebelum mencetak.');
+            return;
+        }
+        const searchDetail = searchInput.value.trim() ? ` | Pencarian: ${searchInput.value.trim()}` : '';
+        printAttendance(document.getElementById('dailyTable'), 'Absensi Harian',
+            `Rombel ${dailyView.selectedClass} | Tanggal ${dailyView.date}${searchDetail}`);
+    });
 
     function showError(message) {
         if (!message) {
@@ -287,6 +384,8 @@
 
     async function render() {
         const version = ++renderVersion;
+        printDaily.disabled = true;
+        dailyView = null;
         const selectedClass = attendanceClass.value;
         const date = dateInput.value;
         const term = searchInput.value.trim().toLowerCase();
@@ -355,6 +454,7 @@
 
                 if (canEdit) {
                     const editCell = row.insertCell();
+                    editCell.className = 'no-print';
                     const select = document.createElement('select');
                     select.className = 'form-select form-select-sm';
                     ['Belum Hadir', 'Hadir', 'Sakit', 'Izin', 'Alpa'].forEach(value => {
@@ -366,6 +466,8 @@
                     });
                     select.addEventListener('change', async () => {
                         select.disabled = true;
+                        printDaily.disabled = true;
+                        dailyView = null;
                         try {
                             if (role === 'guru') {
                                 const studentDoc = await db.collection('students').doc(String(student.NIS)).get();
@@ -383,6 +485,7 @@
                                 status: select.value,
                                 time: attendance.time || ''
                             }, { merge: true });
+                            invalidateRecap();
                             showError('');
                             await render();
                         } catch (error) {
@@ -394,6 +497,10 @@
                     editCell.append(select);
                 }
             }
+            if (canEdit && date) {
+                dailyView = { selectedClass, date, term };
+                printDaily.disabled = false;
+            }
         } catch (error) {
             if (version === renderVersion) showError(`Gagal memuat absensi: ${error.message}`);
         }
@@ -403,6 +510,10 @@
         searchInput.disabled = !attendanceClass.value;
         searchInput.value = '';
         render();
+    });
+    dateInput.addEventListener('input', () => {
+        printDaily.disabled = true;
+        dailyView = null;
     });
     dateInput.addEventListener('change', render);
     searchInput.addEventListener('input', render);
