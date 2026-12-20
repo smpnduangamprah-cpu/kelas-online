@@ -27,9 +27,9 @@
             <h1 class="h3">Selamat datang, <span id="name"></span></h1>
             <p class="text-muted mb-4">Pilih menu sesuai tugas dan hak akses akun Anda.</p>
             <section id="myDuties" class="card border-0 shadow-sm mb-4 d-none">
-                <div class="card-header bg-transparent fw-bold duty-title">Tugas tambahan saya</div>
+                <div class="card-header bg-transparent fw-bold duty-title">Penugasan saya: wali kelas, piket & tugas tambahan</div>
                 <div class="card-body">
-                    <div id="dutyStatus" class="text-muted" role="status">Memuat tugas tambahan...</div>
+                    <div id="dutyStatus" class="text-muted" role="status">Memuat penugasan...</div>
                     <ul id="dutyList" class="mb-0 ps-3"></ul>
                 </div>
             </section>
@@ -104,17 +104,23 @@
             if (!session.nip) throw new Error('NIP guru tidak ditemukan. Hubungi admin.');
             const snapshot = await window.portalAuth.db.collection('schoolSchedules')
                 .where('teacherNip', '==', String(session.nip)).get();
-            const duties = snapshot.docs.map(doc => doc.data()).filter(item => item.type === 'tambahan')
-                .sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'id'));
+            const types = ['wali', 'piket', 'tambahan'];
+            const duties = snapshot.docs.map(doc => doc.data()).filter(item => types.includes(item.type))
+                .sort((a, b) => types.indexOf(a.type) - types.indexOf(b.type)
+                    || String(a.className || a.title || '').localeCompare(String(b.className || b.title || ''), 'id'));
             if (!duties.length) {
-                dutyStatus.textContent = 'Belum ada tugas tambahan.';
+                dutyStatus.textContent = 'Belum ada penugasan wali kelas, piket, atau tugas tambahan.';
             } else {
                 dutyStatus.classList.add('d-none');
                 duties.forEach(duty => {
                     const item = document.createElement('li');
                     const title = document.createElement('span');
                     title.className = 'duty-title';
-                    title.textContent = duty.title || '(Tugas tanpa nama)';
+                    title.textContent = duty.type === 'wali'
+                        ? `Wali kelas: ${duty.className || '(rombel belum diisi)'}`
+                        : duty.type === 'piket'
+                            ? `Piket ${duty.day || '(hari belum diisi)'}: ${duty.title || '(kegiatan belum diisi)'}`
+                            : `Tugas tambahan: ${duty.title || '(tugas tanpa nama)'}`;
                     item.append(title);
                     if (duty.notes) {
                         const notes = document.createElement('div');
@@ -127,7 +133,7 @@
             }
         } catch (error) {
             dutyStatus.className = 'text-danger';
-            dutyStatus.textContent = `Gagal memuat tugas tambahan: ${error.message}`;
+            dutyStatus.textContent = `Gagal memuat penugasan: ${error.message}`;
         }
     }
 })();
