@@ -9,6 +9,8 @@
     <link href="sidebar.css" rel="stylesheet">
     <style>
         body { background: #f4f7f6; }
+        #myDuties { border-left: 4px solid #b42318 !important; background: #fff8f1; }
+        #myDuties .duty-title { color: #9b1c1c; font-size: 1.05rem; font-weight: 700; }
     </style>
 </head>
 <body>
@@ -25,7 +27,7 @@
             <h1 class="h3">Selamat datang, <span id="name"></span></h1>
             <p class="text-muted mb-4">Pilih menu sesuai tugas dan hak akses akun Anda.</p>
             <section id="myDuties" class="card border-0 shadow-sm mb-4 d-none">
-                <div class="card-header bg-white fw-bold">Tugas tambahan saya</div>
+                <div class="card-header bg-transparent fw-bold duty-title">Tugas tambahan saya</div>
                 <div class="card-body">
                     <div id="dutyStatus" class="text-muted" role="status">Memuat tugas tambahan...</div>
                     <ul id="dutyList" class="mb-0 ps-3"></ul>
@@ -49,9 +51,9 @@
         ['index.html', 'Dashboard', 'admin,guru'],
         ['admin-data.html', 'Kelola Data & Akun', 'admin'],
         ['migrasi-data.html', 'Migrasi Data Lama', 'admin'],
-        ['tugas.html', 'Tugas & Pengumpulan', 'admin,guru,siswa,ortu'],
+        ['tugas.html', 'Tugas Siswa', 'admin,guru,siswa,ortu'],
         ['absensi.html', 'Absensi', 'admin,guru,siswa,ortu'],
-        ['jadwal.html', 'Jadwal & Penugasan', 'admin,guru'],
+        ['jadwal.html', 'Jadwal & Tugas Guru', 'admin,guru'],
         ['kelas.html', 'Kelas Online', 'admin,guru']
     ];
     const visible = menuItems.filter(([, , roles]) => roles.split(',').includes(role));
@@ -67,12 +69,12 @@
         ? [['admin-data.html', 'Kelola Data & Akun', 'Tambah guru, siswa, dan orang tua.'],
             ['migrasi-data.html', 'Migrasi Data Lama', 'Pindahkan data tersimpan lama tanpa menghapus salinannya.'],
             ['absensi.html', 'Pantau Absensi', 'Cari siswa dan periksa kehadiran.'],
-            ['tugas.html', 'Tugas & Nilai', 'Pantau tugas, pengumpulan, dan nilai.'],
-            ['jadwal.html', 'Jadwal & Penugasan', 'Kelola jadwal pelajaran, wali kelas, piket, dan tugas tambahan.'],
+            ['tugas.html', 'Tugas Siswa', 'Pantau tugas, pengumpulan, dan nilai siswa.'],
+            ['jadwal.html', 'Jadwal & Tugas Guru', 'Kelola jadwal pelajaran, wali kelas, piket, dan tugas tambahan guru.'],
             ['kelas.html', 'Kelas Online', 'Kelola ruang online dan catatan pembelajaran.']]
-        : [['tugas.html', 'Tugas & Pengumpulan', 'Buat tugas dan nilai pengumpulan siswa.'],
+        : [['tugas.html', 'Tugas Siswa', 'Buat tugas dan nilai pengumpulan siswa.'],
             ['absensi.html', 'Absensi', 'Cari siswa dan kelola kehadiran.'],
-            ['jadwal.html', 'Jadwal & Penugasan', 'Lihat jadwal pelajaran dan penugasan guru.'],
+            ['jadwal.html', 'Jadwal & Tugas Guru', 'Lihat jadwal pelajaran, piket, dan tugas tambahan guru.'],
             ['kelas.html', 'Kelas Online', 'Atur ruang online dan catatan pembelajaran.']];
     roleCards.forEach(([href, title, description]) => {
         const col = document.createElement('div');
@@ -110,7 +112,10 @@
                 dutyStatus.classList.add('d-none');
                 duties.forEach(duty => {
                     const item = document.createElement('li');
-                    item.textContent = duty.title || '(Tugas tanpa nama)';
+                    const title = document.createElement('span');
+                    title.className = 'duty-title';
+                    title.textContent = duty.title || '(Tugas tanpa nama)';
+                    item.append(title);
                     if (duty.notes) {
                         const notes = document.createElement('div');
                         notes.className = 'text-muted small';
