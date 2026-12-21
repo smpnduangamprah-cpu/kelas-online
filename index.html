@@ -10,6 +10,32 @@
     <style>
         #myDuties { border-left: 4px solid #b42318 !important; background: #fff8f1; }
         #myDuties .duty-title { color: #9b1c1c; font-size: 1.05rem; font-weight: 700; }
+        .principal-welcome {
+            border-left: 6px solid #4f46e5 !important;
+            background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+        }
+        .principal-portrait {
+            width: 150px;
+            height: 190px;
+            object-fit: cover;
+            object-position: top;
+            border: 4px solid #fff;
+            border-radius: 14px;
+            background: #e2e8f0;
+            box-shadow: 0 8px 20px rgba(30, 58, 138, 0.15);
+        }
+        .principal-quote {
+            color: #4f46e5;
+            font-family: Georgia, serif;
+            font-size: 42px;
+            line-height: 1;
+            opacity: 0.3;
+        }
+        .principal-message {
+            color: #334155;
+            line-height: 1.7;
+            text-align: justify;
+        }
     </style>
     <link href="portal-theme.css?v=20261221-2" rel="stylesheet">
 </head>
@@ -28,6 +54,35 @@
                 <h1 class="h3 mb-1">Selamat datang, <span id="name"></span></h1>
                 <p class="text-muted mb-0">Pilih menu sesuai tugas dan hak akses akun Anda.</p>
             </header>
+            <section class="card principal-welcome p-4 mb-4" aria-labelledby="principalWelcomeTitle">
+                <div class="row g-4 align-items-center">
+                    <div class="col-md-auto text-center">
+                        <img src="kepsek.jpeg" alt="Foto Kepala SMPN 2 Ngamprah" class="principal-portrait">
+                        <div class="mt-2">
+                            <span class="badge rounded-pill bg-primary bg-opacity-10 text-primary px-3 py-2">Kepala Sekolah</span>
+                        </div>
+                    </div>
+                    <div class="col-md">
+                        <div class="d-flex align-items-start gap-2 mb-2">
+                            <span class="principal-quote" aria-hidden="true">“</span>
+                            <div>
+                                <h2 id="principalWelcomeTitle" class="h5 fw-bold mb-1">Sambutan Kepala SMPN 2 Ngamprah</h2>
+                                <p class="small text-muted mb-0">Assalamu’alaikum Warahmatullahi Wabarakatuh,</p>
+                            </div>
+                        </div>
+                        <p class="principal-message mb-2">
+                            Puji syukur ke hadirat Allah SWT. Portal SMPN 2 Ngamprah ini hadir sebagai sarana informasi dan pembelajaran untuk mendukung kegiatan sekolah serta komunikasi antara guru, siswa, dan orang tua.
+                        </p>
+                        <p class="principal-message mb-3">
+                            Mari kita manfaatkan portal ini dengan bijak untuk mendukung proses belajar, kedisiplinan, dan kerja sama di lingkungan sekolah. Tetap semangat belajar, berkarya, dan berprestasi demi masa depan yang lebih baik.
+                        </p>
+                        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 pt-2 border-top">
+                            <span class="small text-muted fst-italic">Wassalamu’alaikum Warahmatullahi Wabarakatuh.</span>
+                            <span class="fw-bold text-dark small">Kepala SMPN 2 Ngamprah</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
             <section id="myDuties" class="card border-0 shadow-sm mb-4 d-none">
                 <div class="card-header bg-transparent fw-bold duty-title">Penugasan saya: wali kelas, piket & tugas tambahan</div>
                 <div class="card-body">

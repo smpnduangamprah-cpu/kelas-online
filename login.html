@@ -17,11 +17,79 @@
         }
         .login-card { max-width: 430px; border: 0; border-radius: 16px; }
         .logo-login { width: 72px; height: 72px; object-fit: contain; }
+        .login-layout {
+            display: grid;
+            grid-template-columns: minmax(0, 430px) minmax(0, 380px);
+            align-items: stretch;
+            justify-content: center;
+            gap: 1.5rem;
+            max-width: 900px;
+            margin: 0 auto;
+        }
+        .education-panel {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            overflow: hidden;
+            padding: clamp(1.5rem, 4vw, 2.25rem);
+            color: #fff;
+            border: 1px solid rgba(255, 255, 255, 0.28);
+            border-radius: 22px;
+            background: linear-gradient(145deg, rgba(0, 40, 214, 0.94), rgba(15, 23, 42, 0.97));
+            box-shadow: 0 24px 70px -24px rgba(5, 18, 56, 0.38);
+        }
+        .education-panel::after {
+            position: absolute;
+            top: -70px;
+            right: -70px;
+            width: 210px;
+            height: 210px;
+            border: 1px solid rgba(255, 255, 255, 0.13);
+            border-radius: 50%;
+            content: "";
+            pointer-events: none;
+        }
+        .education-panel > * {
+            position: relative;
+            z-index: 1;
+        }
+        .education-icon {
+            display: grid;
+            width: 48px;
+            height: 48px;
+            margin-bottom: 1.5rem;
+            place-items: center;
+            color: #fff;
+            font-size: 1.35rem;
+            border: 1px solid rgba(255, 255, 255, 0.24);
+            border-radius: 15px;
+            background: rgba(255, 255, 255, 0.12);
+        }
+        .education-motto {
+            color: #fff;
+            font-size: clamp(1.35rem, 2.5vw, 1.8rem);
+            font-weight: 700;
+            line-height: 1.45;
+        }
+        .education-attribution {
+            color: rgba(255, 255, 255, 0.78);
+        }
+        @media (max-width: 767.98px) {
+            .login-layout {
+                grid-template-columns: minmax(0, 430px);
+                gap: 1rem;
+            }
+            .education-panel {
+                min-height: 280px;
+            }
+        }
     </style>
     <link href="portal-theme.css?v=20261221-2" rel="stylesheet">
 </head>
 <body class="login-page">
 <main class="container p-3">
+    <div class="login-layout">
     <section class="card login-card mx-auto bg-white p-4 shadow-lg">
         <div class="text-center mb-4">
             <img src="icon.png" alt="Logo SMPN 2 Ngamprah" class="logo-login mb-2">
@@ -60,6 +128,17 @@
             Ketik nama dan pilih akun dari daftar, atau masukkan NIP, NIS, atau username secara langsung. Nama lengkap juga dapat diketik jika hanya ada satu akun dengan nama tersebut.
         </div>
     </section>
+    <aside class="education-panel" aria-labelledby="educationMottoTitle">
+        <div class="education-icon" aria-hidden="true"><i class="bi bi-lightbulb"></i></div>
+        <p class="small text-uppercase fw-semibold mb-2 text-white-50">Motto Pendidikan</p>
+        <h2 id="educationMottoTitle" class="education-motto mb-3">Ing ngarsa sung tuladha, ing madya mangun karsa, tut wuri handayani.</h2>
+        <p class="mb-4 text-white-50">Di depan memberi teladan, di tengah membangun semangat, di belakang memberi dorongan.</p>
+        <div class="education-attribution border-top border-light border-opacity-25 pt-3">
+            <strong class="text-white">Ki Hadjar Dewantara</strong>
+            <div class="small mt-1">Pendidik dan pelopor pendidikan nasional</div>
+        </div>
+    </aside>
+    </div>
 </main>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
