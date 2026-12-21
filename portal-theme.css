@@ -55,7 +55,7 @@ body.bg-light {
     margin-bottom: 4px;
     padding: 0.7rem 1rem;
     color: #94a3b8;
-    font-size: 0.88rem;
+    font-size: 0.875rem;
     font-weight: 500;
     text-decoration: none;
     border-radius: 12px;
@@ -80,7 +80,7 @@ body.bg-light {
     gap: 10px;
     width: 100%;
     padding: 0.7rem 1rem;
-    font-size: 0.88rem;
+    font-size: 0.875rem;
     font-weight: 500;
     text-align: left;
     border-radius: 12px;
@@ -256,15 +256,40 @@ main > .alert-warning {
     backdrop-filter: blur(8px);
 }
 
-.login-card {
-    border-radius: 18px !important;
-    background: rgba(255, 255, 255, 0.88) !important;
+.login-page {
+    background-color: #eef2ff !important;
+    background-image:
+        radial-gradient(at 15% 15%, rgba(99, 102, 241, 0.16) 0, transparent 42%),
+        radial-gradient(at 85% 20%, rgba(14, 165, 233, 0.13) 0, transparent 38%),
+        radial-gradient(at 55% 95%, rgba(139, 92, 246, 0.12) 0, transparent 48%) !important;
+}
+
+.login-page .login-card {
+    border: 1px solid transparent !important;
+    border-radius: 22px !important;
+    background:
+        linear-gradient(rgba(255, 255, 255, 0.94), rgba(255, 255, 255, 0.94)) padding-box,
+        linear-gradient(135deg, rgba(129, 140, 248, 0.55), rgba(255, 255, 255, 0.9), rgba(56, 189, 248, 0.4)) border-box !important;
+    box-shadow: 0 24px 70px -20px rgba(49, 46, 129, 0.3) !important;
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
 }
 
-body:has(.login-card) {
-    background-color: #eef2ff;
+.login-page .logo-login {
+    padding: 8px;
+    border: 1px solid rgba(99, 102, 241, 0.12);
+    border-radius: 20px;
+    background: rgba(99, 102, 241, 0.07);
+}
+
+#cards > div > .card {
+    border: 1px solid rgba(255, 255, 255, 0.9) !important;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+#cards > div > .card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 16px 35px -10px rgba(79, 70, 229, 0.18) !important;
 }
 
 @media (max-width: 767.98px) {
